@@ -534,7 +534,7 @@ def puff(rows, ys):
 def glasses(c='R', h=None):
     h = h or c
     return {'down': [(18, 5, c + h + '..' + c + h), (19, 4, c + '..' + c + c + '..' + c), (20, 4, c + '..' + c + c + '..' + c),
-                     (21, 5, h + c + '..' + h + c)],
+                     (21, 5, c + c + '..' + c + c)],
             'left': [(18, 3, c + h), (19, 2, c + '..' + c + c + c), (20, 2, c + '..' + c), (21, 3, h + c)]}
 
 
@@ -562,7 +562,7 @@ def mouth(down, left=None, x=6):
 # ---------------------------------------------------------------------------
 def dots_pattern(every, ch, seed=0):
     def f(x, y, c):
-        if c in 'ckK' and (x * 3 + y * 5 + seed) % every == 0:
+        if c in 'ckK' and y % 2 == seed % 2 and (x + y + seed) % every == 0:
             return ch
         return c
     return f
@@ -570,7 +570,7 @@ def dots_pattern(every, ch, seed=0):
 
 def mama_stripes(x, y, c):
     if c in 'ckK':
-        return 'XxyX'[(x + (y // 2) % 2) % 4] if c != 'K' else 'x'
+        return 'Xxy'[(x + (y // 2) % 2) % 3]
     return c
 
 
@@ -598,12 +598,12 @@ char('jackie', head='afro', tips='none', pal=dict(BLACK_HAIR, **SKIN['dark'], **
      sleeves='long', head_ov=mouth('ommo', 'm', x=6),
      torso_ov={'down': [(22, 6, 'w..w'), (23, 7, 'ww')], 'left': [(23, 5, 'w')]})
 char('doc', head='fringe', tips='shoulder', pal=dict(hair((74, 44, 30)), **SKIN['light'], **BLACK_TOP, **BLACK_PANTS, w=(150, 150, 168)),
-     sleeves='long', pattern=dots_pattern(7, 'P'),
+     sleeves='long', pattern=dots_pattern(3, 'P'),
      head_ov=merge(hoops('W'), mouth('.mm.', 'm')),
      torso_ov={'down': [(22, 6, 'w..w'), (23, 7, 'ww'), (24, 7, 'w'), (25, 7, 'g')], 'left': [(23, 5, 'w'), (24, 5, 'g')]})
-char('papa', head='wavy', tips='wavy', pal=dict(hair((150, 70, 40)), **SKIN['light'], **cloth((236, 196, 44), outline=(120, 74, 20)),
+char('papa', head='wavy', tips='wavy', pal=dict(hair((134, 60, 38)), **SKIN['light'], **cloth((236, 196, 44), outline=(120, 74, 20)),
                                                 **DARK_JEANS, m=(128, 30, 44), n=(140, 92, 20), Y=(255, 236, 140)),
-     sleeves='long', pattern=dots_pattern(5, 'm', 1), legs='coat',
+     sleeves='long', pattern=dots_pattern(3, 'm', 1), legs='coat',
      torso_ov={'down': [(25, 4, 'CnnnYnnC')], 'up': [(25, 4, 'CnnnnnnC')], 'left': [(25, 4, 'Cnnnnn')]},
      head_ov=mouth('.mm.', 'm'))
 char('mama', head='curly', tips='none', pal=dict(hair((178, 142, 92)), **SKIN['warm'], C=(30, 30, 34), c=(40, 40, 44), k=(150, 150, 150), K=(236, 226, 200),
@@ -638,7 +638,7 @@ char('wgj', head='long', tips='long', pal=dict(hair((196, 122, 82)), **SKIN['pal
                'left': [(22, 5, 'KKk')]})
 char('labaddie', head='long', tips='shag', puff=(6, 9), pal=dict(hair((142, 72, 44)), **SKIN['light'], **cloth((196, 198, 206), outline=(96, 96, 118)),
                                                              **BLACK_PANTS, X=(24, 24, 30), x=(46, 46, 56), R=(226, 30, 40), h=(255, 120, 110)),
-     sleeves='long', glasses=glasses('R', 'h'), head_ov=mouth('.RR.', 'R'),
+     sleeves='long', glasses=glasses('R', 'h'), head_ov=mouth('.rr.', 'r'),
      torso_ov={'down': [(22, 6, 'XxxX'), (23, 7, 'xx'), (24, 6, 'Xxx'), (25, 6, 'XxxX'), (26, 6, 'XxxX'), (23, 6, 'X'), (23, 9, 'X'), (24, 9, 'X')],
                'left': [(22, 5, 'xx'), (23, 5, 'Xx'), (24, 5, 'X'), (25, 5, 'X')]})
 char('deadwife', head='long', tips='long', veil=True, pal=dict(hair((112, 70, 40)), **SKIN['light'], **cloth((236, 236, 244), outline=(140, 140, 168)),
@@ -670,6 +670,9 @@ def remap(art, m):
     return [''.join(m.get(c, c) for c in r) for r in art]
 
 
+VEILED = {'O': '1', 'D': '2', 'M': '3', 'L': '4', 'H': '4'}
+
+
 def veil(head, view):
     if view == 'down':
         top = ['.....vvvvvv.....', '...vvVVVVVVvv...', '..vVVuVVVVuVVv..', '.vVVOOMLLMOOVVv.']
@@ -685,7 +688,8 @@ def veil(head, view):
                 if head[y][x] != '.' or y < 13:
                     w = 2 + max(0, 4 - (y - 10)) if y < 15 else 2
                     if w - 1 <= x <= 16 - w:
-                        head[y][x] = 'v' if x in (w - 1, 16 - w) or y == 11 else ('u' if (x + y) % 5 == 0 else 'V')
+                        h0 = head[y][x]
+                        head[y][x] = 'v' if x in (w - 1, 16 - w) or y == 11 else VEILED.get(h0, 'V')
     else:
         top = ['......vvvvv.....', '....vvVVVVVv....', '...vVVuVVVVVv...', '..vVOOMLLMOVVv..']
         for i, r in enumerate(top):
@@ -706,7 +710,7 @@ def veil_tips(t, view):
     elif view == 'up':
         for y in range(22, 27):
             for x in range(3, 13):
-                t[y][x] = 'v' if x in (3, 12) or y == 26 else ('u' if (x + y) % 5 == 0 else 'V')
+                t[y][x] = 'v' if x in (3, 12) or y == 26 else VEILED.get(t[y][x], 'V')
     else:
         for y in range(22, 27):
             t[y][13] = 'V'
@@ -724,7 +728,7 @@ def legs_for(kind, side):
         row = {'stand': '....CkccccC.....', 'stepA': '...CkcccccC.....', 'stepB': '....CkccccC.....'} if side else \
             {k: '...CkcccccccC...' for k in base}
         for k, v in base.items():
-            out[k] = [row[k]] + v[1:]
+            out[k] = [row[k]] + ([row[k].replace('k', 'c').replace('C', 'C')] if not side else []) + v[2 if not side else 1:]
         return out
     # gown: no feet, hem sways
     if side:
@@ -762,6 +766,8 @@ def build_layers(cid):
             hrows = puff(hrows, c['puff'])
         head = layer(hrows, 22 - len(hrows))
         if c.get('veil'):
+            for a, b in (('1', 'O'), ('2', 'D'), ('3', 'M'), ('4', 'L')):
+                pal[a] = mix(pal[b], (250, 250, 255), 0.62)
             head = veil(head, view)
         for ov in (c.get('head_ov', {}).get(view, []) + (c.get('glasses') or {}).get(view, [])):
             overlay(head, [ov])
