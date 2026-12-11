@@ -3,7 +3,7 @@ Legend: ' ' void  # wall  W window wall  . office floor  , pod carpet  k kitchen
 t briefing-room floor  r room carpet  g God's carpet  D door  h chair(work spot)
 d desk  K counter  S sink  C coffee pot  M microwave  F fridge  P plant  B bookshelf
 R printer  G God's desk  H whiteboard  V meeting-room screen  T Rocky Bro's cage
-e seed tray  w water cooler  u cushion  A God's chair  x Jeff's coffee spot  y coffee-girl spot"""
+e seed tray  w water cooler  o couch  b bar stool  L glass wall  A God's chair  x Jeff's coffee spot  y coffee-girl spot"""
 import os, json
 W, H = 40, 68
 g = [[' '] * W for _ in range(H)]
@@ -26,54 +26,74 @@ def pod(x0, y0, w):
 
 # shells
 room(5, 6, 38, 42, '.')
-room(29, 0, 38, 6, 'r')                      # Seed Guy's shady annex
+room(29, 0, 38, 6, '.')                      # Seed Guy's shady annex
 room(16, 42, 30, 57, '.')                    # lower wing
-room(0, 42, 16, 67, 't')                     # briefing / tables room
+room(0, 42, 16, 67, 't')                     # briefing room (reconfigurable tables)
 # windows
 for x in range(5, 29): put(x, 6, 'W')
 for y in range(6, 43): put(5, y, 'W')
 for x in range(30, 38): put(x, 0, 'W')
 for y in range(43, 67): put(0, y, 'W')
 for x in range(1, 16): put(x, 67, 'W')
-# open main <-> lower wing
-rect(17, 42, 29, 42, '.')
-# carpets under pods
-rect(6, 8, 15, 41, ','); rect(27, 9, 36, 20, ','); rect(18, 44, 28, 56, ',')
-# God's corner
-rect(16, 7, 28, 11, 'g')
-rect(18, 9, 24, 9, 'G'); put(21, 8, 'A'); rect(26, 7, 27, 8, 'T')
-put(16, 7, 'P'); put(28, 11, 'P')
-# printer / water cooler / whiteboard
-put(19, 13, 'R'); put(21, 13, 'w'); put(16, 14, 'H'); put(16, 15, 'H')
-# kitchen
+rect(17, 42, 29, 42, '.')                    # open main <-> lower wing
+
+def cluster(x, y, kind):
+    """Desk clusters: d = desk (solid), h = chair (work spot)."""
+    if kind == 'quad':     # 4 desks pushed together, chairs on the long sides
+        rect(x, y, x + 1, y + 1, 'd'); put(x - 1, y, 'h'); put(x - 1, y + 1, 'h'); put(x + 2, y, 'h'); put(x + 2, y + 1, 'h')
+    elif kind == 'row3':   # 3 desks in a row, chairs both sides
+        rect(x, y, x + 2, y, 'd'); rect(x, y - 1, x + 2, y - 1, 'h'); rect(x, y + 1, x + 2, y + 1, 'h')
+    elif kind == 'row2':
+        rect(x, y, x + 1, y, 'd'); put(x, y - 1, 'h'); put(x + 1, y + 1, 'h')
+    elif kind == 'col3':
+        rect(x, y, x, y + 2, 'd'); rect(x - 1, y, x - 1, y + 2, 'h'); rect(x + 1, y, x + 1, y + 2, 'h')
+    elif kind == 'L':
+        rect(x, y, x + 2, y, 'd'); rect(x, y + 1, x, y + 2, 'd'); rect(x, y - 1, x + 2, y - 1, 'h'); put(x + 1, y + 1, 'h'); put(x - 1, y + 2, 'h')
+    elif kind == 'solo':
+        put(x, y, 'd'); put(x, y + 1, 'h')
+
+# zone A (top-left)
+cluster(8, 10, 'quad'); cluster(12, 9, 'row3'); cluster(13, 13, 'col3'); cluster(8, 15, 'row2')
+# zone B (mid-left)
+cluster(7, 21, 'L'); cluster(12, 20, 'quad'); cluster(9, 26, 'row3'); cluster(14, 25, 'solo')
+# zone C (low-left)
+cluster(8, 32, 'quad'); cluster(13, 31, 'col3'); cluster(7, 38, 'row3'); cluster(12, 37, 'row2')
+# zone D (top-right)
+cluster(28, 10, 'row3'); cluster(33, 10, 'quad'); cluster(28, 15, 'quad'); cluster(32, 16, 'L')
+# zone E (lower wing)
+cluster(19, 45, 'quad'); cluster(24, 44, 'row3'); cluster(19, 51, 'row3'); cluster(25, 49, 'col3')
+
+# God's desk (top centre, by the windows) + Rocky Bro's cage
+rect(19, 8, 23, 8, 'G'); put(21, 7, 'A'); rect(26, 7, 27, 8, 'T'); put(17, 7, 'P'); put(24, 7, 'P')
+# printer / water cooler / rolling whiteboards scattered in the open space
+put(19, 13, 'R'); put(21, 13, 'w'); put(17, 15, 'H'); put(25, 13, 'H'); put(11, 18, 'H'); put(33, 20, 'H'); put(23, 39, 'H')
+# kitchen (colourful counter island + appliances)
 rect(17, 16, 23, 35, 'k'); vwall(24, 17, 33)
 rect(20, 19, 21, 31, 'K'); put(20, 19, 'C'); put(20, 23, 'S'); put(21, 23, 'S'); put(21, 28, 'M'); put(23, 18, 'F')
 put(18, 17, 'x'); put(19, 20, 'y')
-# pods (left column, right column, lower wing)
-for y in (9, 14, 20, 25, 31, 36): pod(7, y, 8)
-for y in (10, 15): pod(28, y, 7)
-for y in (45, 50): pod(19, y, 8)
-# right-hand rooms: one-on-one room + meeting room
-room(26, 22, 35, 28, 'r', force=True); room(26, 28, 35, 34, 'r', force=True)
+for yy in (21, 25, 29): put(19, yy, 'b'); put(22, yy, 'b')     # bar stools
+# the two closed rooms: screen + desk + 2 chairs each. Top one is THE FISHBOWL (glass, HR 1:1s)
+room(26, 22, 35, 28, 'r', wall='L', force=True); room(26, 28, 35, 34, 'r', force=True)
 put(35, 25, 'D'); put(35, 31, 'D')
-rect(28, 23, 33, 23, 'B'); put(30, 25, 'u'); put(31, 25, 'u')        # 1:1 room
-rect(28, 29, 33, 29, 'V'); rect(28, 31, 33, 32, 'u')                 # meeting room
-# wellness room (bottom right of main)
-room(29, 35, 38, 42, 'r', force=True); put(36, 35, 'D'); put(29, 38, 'D'); rect(31, 38, 36, 39, 'u'); put(37, 36, 'P'); put(30, 41, 'P')
+rect(29, 23, 32, 23, 'V'); rect(30, 25, 31, 25, 'd'); put(30, 26, 'h'); put(31, 24, 'h')
+rect(29, 29, 32, 29, 'V'); rect(30, 31, 31, 31, 'd'); put(30, 32, 'h'); put(31, 30, 'h')
+# bottom-right closed room ("the quiet room"): same deal
+room(29, 35, 38, 42, 'r', force=True); put(36, 35, 'D'); put(29, 38, 'D')
+rect(32, 36, 35, 36, 'V'); rect(33, 38, 34, 38, 'd'); put(33, 39, 'h'); put(34, 37, 'h'); put(37, 41, 'P')
 # Seed Guy annex
-put(33, 6, 'D'); rect(31, 2, 35, 2, 'd'); put(33, 3, 'h'); put(36, 2, 'e'); put(37, 1, 'P')
+put(33, 6, 'D'); rect(32, 2, 34, 2, 'd'); put(33, 3, 'h'); put(36, 2, 'e'); put(37, 1, 'P'); put(30, 1, 'B')
 # briefing room
 put(12, 42, 'D'); put(16, 50, 'D')
-rect(5, 43, 10, 43, 'H'); put(1, 43, 'P'); put(15, 66, 'P'); put(1, 66, 'P')
-# bookshelves & plants around main
-rect(30, 7, 36, 7, 'B'); put(37, 7, 'P'); put(6, 7, 'P'); put(37, 21, 'P'); put(25, 41, 'P'); put(17, 41, 'P')
-put(29, 56, 'P'); put(17, 56, 'P'); put(29, 43, 'B'); put(29, 44, 'B')
-
+rect(5, 43, 10, 43, 'V'); put(1, 43, 'P'); put(15, 66, 'P'); put(1, 66, 'P'); put(15, 43, 'P')
+# plants, shelves, couches for life
+put(37, 7, 'P'); put(6, 7, 'P'); put(37, 21, 'P'); put(25, 41, 'P'); put(17, 41, 'P'); put(6, 41, 'P')
+put(29, 56, 'P'); put(17, 56, 'P'); put(29, 43, 'B'); put(29, 44, 'B'); rect(30, 7, 32, 7, 'B')
+rect(17, 37, 19, 37, 'o'); rect(26, 37, 27, 37, 'o')   # couches
 rows = [''.join(r) for r in g]
 # named areas (tile rects) for AI and events
 areas = {
-  'briefing': [1, 44, 15, 66], 'oneOnOne': [27, 23, 34, 27], 'meeting': [27, 29, 34, 33],
-  'wellness': [30, 36, 37, 41], 'kitchen': [17, 16, 23, 35], 'god': [16, 7, 28, 11],
+  'briefing': [1, 44, 15, 66], 'fishbowl': [27, 23, 34, 27], 'meeting': [27, 29, 34, 33],
+  'quiet': [30, 36, 37, 41], 'kitchen': [17, 16, 23, 35], 'god': [16, 7, 28, 11],
   'annex': [30, 1, 37, 5], 'lower': [17, 43, 29, 56],
 }
 # table-room layouts: list of [x,y,w,h] tables (chairs auto-placed around them)

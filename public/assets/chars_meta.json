@@ -1,0 +1,286 @@
+{
+ "jackie": {
+  "name": "Jackie Bleastern Chan",
+  "eyes": [
+   0.4057395143487859,
+   0.596467991169978,
+   0.6304415584415585
+  ],
+  "power": true
+ },
+ "bolo": {
+  "name": "BOLO",
+  "eyes": [
+   0.40559845559845564,
+   0.5963320463320463,
+   0.6295433789954338
+  ],
+  "power": true
+ },
+ "doc": {
+  "name": "Doctor Ligma Shygma, Ph.D.",
+  "eyes": [
+   0.40542986425339367,
+   0.596078431372549,
+   0.6293950177935943
+  ],
+  "power": true
+ },
+ "papa": {
+  "name": "Papa",
+  "eyes": [
+   0.4074418604651164,
+   0.5972093023255813,
+   0.6309890109890108
+  ],
+  "power": true
+ },
+ "mama": {
+  "name": "D3 Mama",
+  "eyes": [
+   0.40725388601036283,
+   0.5979274611398963,
+   0.631951219512195
+  ],
+  "power": true
+ },
+ "jeffonica": {
+  "name": "Jeffonica Joubert",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "va": {
+  "name": "VA Du Grupitol",
+  "eyes": [
+   0.40476190476190477,
+   0.5952380952380952,
+   0.6297188755020081
+  ],
+  "power": true
+ },
+ "wiggler": {
+  "name": "Resident Evil (The Wiggler)",
+  "eyes": [
+   0.4064056939501779,
+   0.5971530249110321,
+   0.629873417721519
+  ],
+  "power": false
+ },
+ "rager": {
+  "name": "Rager Bannie",
+  "eyes": [
+   0.4329501915708812,
+   0.5708812260536399,
+   0.6319512195121951
+  ],
+  "power": true
+ },
+ "sniper": {
+  "name": "Sniper Gonzalez",
+  "eyes": [
+   0.4054012345679012,
+   0.5961419753086419,
+   0.6298360655737705
+  ],
+  "power": true
+ },
+ "suster": {
+  "name": "SUSTER-CHAN",
+  "eyes": [
+   0.40725388601036266,
+   0.5979274611398963,
+   0.631951219512195
+  ],
+  "power": true
+ },
+ "god": {
+  "name": "God",
+  "eyes": [
+   0.40454545454545454,
+   0.5954545454545455,
+   0.6300167504187605
+  ],
+  "power": true
+ },
+ "wgj": {
+  "name": "White Girl Jesus",
+  "eyes": [
+   0.4058968058968059,
+   0.5965601965601964,
+   0.6293023255813954
+  ],
+  "power": true
+ },
+ "labaddie": {
+  "name": "La Baddie",
+  "eyes": [
+   0.40457516339869276,
+   0.5954248366013071,
+   0.6289602053915275
+  ],
+  "power": true
+ },
+ "deadwife": {
+  "name": "Dead Wife",
+  "eyes": [
+   0.40679999999999994,
+   0.5972000000000001,
+   0.6319811320754717
+  ],
+  "power": true
+ },
+ "batman": {
+  "name": "BATMAN",
+  "eyes": [
+   0.40532786885245903,
+   0.5960382513661202,
+   0.6299677419354839
+  ],
+  "power": false
+ },
+ "potato": {
+  "name": "Potato",
+  "eyes": null,
+  "power": false
+ },
+ "coffeegirl": {
+  "name": "Coffee Pot Girl",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "sugarjeff": {
+  "name": "Sugar Bush Jeff",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "seedguy": {
+  "name": "Seed Guy",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "baldcap": {
+  "name": "Big Bald Capital",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "dogmom": {
+  "name": "Dog Moms Inc.",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "paperbros": {
+  "name": "Paper Bros",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "chickenmag": {
+  "name": "Chicken Magazine",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "theater1": {
+  "name": "Theater Kids",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "theater2": {
+  "name": "Theater Kids",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "womanold": {
+  "name": "Womanhood Inc.",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "womanyoung": {
+  "name": "Womanhood Inc.",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "staffA": {
+  "name": "Startup Staff",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "staffB": {
+  "name": "Startup Staff",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "staffC": {
+  "name": "Startup Staff",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ },
+ "staffD": {
+  "name": "Startup Staff",
+  "eyes": [
+   0.36,
+   0.64,
+   0.58
+  ],
+  "power": false
+ }
+}
