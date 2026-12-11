@@ -46,7 +46,7 @@ function connect() {
   ws.onclose = () => { toast('Disconnected. Reconnecting...', 'warn'); setTimeout(connect, 1500); };
 }
 function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
-window.__send = send; // handy for debugging from the console (debug cmds only work in rooms named dev*)
+window.__send = send; // debugging hook (debug cmds only work in rooms named dev*)
 
 function onMsg(m) {
   switch (m.t) {
@@ -640,6 +640,7 @@ function resize() {
 // ------------------------------------------------------------------ boot
 (async function boot() {
   voice = new Voice((to, data) => send({ t: 'rtc', to, data }));
+  window.__voice = voice;
   await loadAll();
   $('#loading').classList.add('hidden');
   connect();
