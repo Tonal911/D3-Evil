@@ -69,7 +69,8 @@ export class GameRoom extends DurableObject {
     add('deadwife', 22.5, 37.5); add('potato', 18.5, 39.5);
     add('coffeegirl', 19.5, 20.5, { fixed: true }); add('sugarjeff', 18.5, 17.5, { fixed: true });
     add('seedguy', 35.5, 3.5);
-    for (const cid of ['baldcap', 'dogmom', 'paperbros', 'chickenmag']) add(cid, rnd(26, 34), rnd(12, 20), { visitor: true });
+    for (const cid of ['baldcap', 'dogmom', 'paperbros', 'chickenmag', 'plasticgirl', 'back2work']) add(cid, rnd(26, 34), rnd(12, 20), { visitor: true });
+    { const ceo = [...this.ents.values()].find((x) => x.cid === 'baldcap'); add('assistant', ceo.x + 1, ceo.y, { follow: ceo.id, off: [1, 0.2] }); }
     const leader = add('womanold', 20.5, 40.5, { visitor: true });
     add('womanyoung', 21.5, 40.5, { follow: leader.id, off: [1, 0] }); add('womanold', 20.5, 41.3, { follow: leader.id, off: [0, 0.9] }); add('womanyoung', 21.5, 41.3, { follow: leader.id, off: [1, 0.9] });
     const t1 = add('theater1', 22.5, 50.5, { visitor: true }); add('theater2', 23.5, 50.5, { follow: t1.id, off: [1, 0] });
@@ -1328,6 +1329,7 @@ export class GameRoom extends DurableObject {
     }
     if (e.follow) {
       const l = this.ents.get(e.follow);
+      if (e.cid === 'assistant' && Math.random() < dt / 20) { this.say(e, pick(LINES.assistant)); this.pending.push({ at: this.now + 1.2, fn: () => this.say(l, pick(['WHAT IF the university was ME?', 'Buy the competition. Then buy their parents.', 'Charity is when I give children HOCKEY TICKETS.', 'I want my name on the MOON.', 'Opulence. Write that down.']), 'shout') }); }
       const to = { x: l.x + e.off[0] * 0.9, y: l.y + e.off[1] * 0.9 };
       if (dist(e, to) > 0.25) { const dx = to.x - e.x, dy = to.y - e.y, d = Math.hypot(dx, dy); moveWithCollision(this.grid, e, dx / d * Math.min(d, SPEED * dt), dy / d * Math.min(d, SPEED * dt)); e.moving = true; e.dir = dirFrom(dx, dy, e.dir); }
       else { e.moving = false; e.dir = l.dir; }
@@ -1366,7 +1368,7 @@ export class GameRoom extends DurableObject {
     }
     // visitors / wanderers
     if (Math.random() < dt / 25) {
-      const l = e.cid.startsWith('woman') ? LINES.womanhood : e.cid.startsWith('theater') ? LINES.theater : CHARS[e.cid].client ? LINES.client : null;
+      const l = e.cid.startsWith('woman') ? LINES.womanhood : e.cid.startsWith('theater') ? LINES.theater : e.cid === 'plasticgirl' ? LINES.plastic : e.cid === 'back2work' ? LINES.back2work : CHARS[e.cid].client ? LINES.client : null;
       if (l) this.say(e, pick(l));
     }
     if (e.cid === 'potato' && Math.random() < dt / 60) this.say(e, '...');
