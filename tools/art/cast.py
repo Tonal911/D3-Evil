@@ -112,9 +112,11 @@ SKIN = {
     'warm': {'o': (126, 64, 56), 'd': (220, 140, 100), 's': (250, 188, 136), 'S': (255, 206, 164)},
     'olive': {'o': (98, 54, 40), 'd': (186, 120, 80), 's': (224, 164, 114), 'S': (240, 186, 138)},
     'tan': {'o': (94, 50, 36), 'd': (176, 108, 68), 's': (214, 150, 100), 'S': (232, 174, 124)},
+    'brown': {'o': (76, 38, 26), 'd': (156, 94, 60), 's': (196, 132, 86), 'S': (216, 156, 108)},
     'dark': {'o': (46, 24, 18), 'd': (100, 58, 38), 's': (138, 86, 56), 'S': (164, 108, 72)},
 }
 
+LIGHT_DENIM = {'Q': (110, 140, 186), 'p': (168, 200, 232), 'q': (214, 232, 248)}
 JEANS = {'Q': (30, 44, 92), 'p': (62, 94, 160), 'q': (98, 132, 198)}
 DARK_JEANS = {'Q': (20, 24, 50), 'p': (40, 52, 96), 'q': (66, 82, 132)}
 BLACK_PANTS = {'Q': (14, 14, 20), 'p': (34, 34, 44), 'q': (58, 58, 72)}
@@ -400,7 +402,7 @@ HEADS = {
                  'OMLDsSSSSSSsDLMO',
                  'OLMDsSESSESsDMLO',
                  'OMLDdsESSEsdDLMO',
-                 '.OLMoXXXXXXoMLO.'],
+                 '.OLMosdmmdsoMLO.'],
         'up': ['....O.OOOO.O....',
                '..OOMOLHMLOMOO..',
                '.OMLHMLLHMLLHMO.',
@@ -423,7 +425,7 @@ HEADS = {
                  '..oSSsDLMLLMHLMO',
                  '..oSSEsDLMLLMLMO',
                  '..odsEsdDLHLMLMO',
-                 '..XXXXsdOMLMLMO.'],
+                 '..odmssdOMLMLMO.'],
     },
     'pony': {
         'down': ['.....OOOOOO.....',
@@ -606,12 +608,13 @@ char('papa', head='wavy', tips='wavy', pal=dict(hair((134, 60, 38)), **SKIN['lig
      sleeves='long', pattern=dots_pattern(3, 'm', 1), legs='coat',
      torso_ov={'down': [(25, 4, 'CnnnYnnC')], 'up': [(25, 4, 'CnnnnnnC')], 'left': [(25, 4, 'Cnnnnn')]},
      head_ov=mouth('.mm.', 'm'))
-char('mama', head='curly', tips='none', pal=dict(hair((178, 142, 92)), **SKIN['warm'], C=(30, 30, 34), c=(40, 40, 44), k=(150, 150, 150), K=(236, 226, 200),
-                                               X=(36, 34, 40), x=(236, 226, 200), y=(140, 140, 146)),
-     sleeves='long', pattern=mama_stripes,
-     head_ov={'down': [(21, 5, 'XXXXXX'), (22, 6, 'oPPo')], 'left': [(21, 2, 'XXXX'), (22, 2, 'oPPo')]})
-char('jeffonica', head='long', tips='long', pal=dict(hair((236, 198, 104)), **SKIN['pale'], **cloth((238, 120, 170)), **JEANS, m=(110, 20, 40)),
-     sleeves='tee', head_ov={'down': [(20, 7, 'mm'), (21, 7, 'mm')], 'left': [(20, 3, 'm'), (21, 3, 'm')]})
+char('mama', head='curly', tips='none', pal=dict(hair((116, 76, 46)), **SKIN['warm'], C=(30, 30, 34), c=(40, 40, 44), k=(150, 150, 150), K=(236, 226, 200),
+                                               X=(36, 34, 40), x=(236, 226, 200), y=(140, 140, 146),
+                                               f=(214, 214, 222, 200), F=(160, 160, 172, 150)),
+     sleeves='long', pattern=mama_stripes, slouch=True, cig=True,
+     head_ov={'down': [(19, 6, 'o'), (19, 9, 'o'), (18, 5, 'd'), (18, 10, 'd')], 'left': [(19, 5, 'o'), (18, 4, 'd')]})
+char('jeffonica', head='long', tips='wavy', puff=(4, 5, 6, 7, 8, 9), pal=dict(BLACK_HAIR, **SKIN['brown'], **cloth((238, 120, 170)), **JEANS, m=(110, 20, 40)),
+     sleeves='tee', head_ov={'down': [(21, 7, 'mm')], 'left': [(21, 2, 'm')]})
 char('va', head='side', tips='chin', pal=dict(hair((120, 78, 46)), **SKIN['light'], **cloth((236, 236, 240), outline=(120, 118, 140)), **JEANS,
                                             b=(214, 186, 140), e=(150, 120, 80)),
      sleeves='bare', head_ov=merge(hoops('Y'), {'down': [(21, 8, 'mm'), (20, 9, '.')], 'left': [(21, 3, 'm')]}),
@@ -624,7 +627,7 @@ char('wiggler', head='long', tips='long', pal=dict(BLACK_HAIR, **SKIN['pale'], *
 char('rager', head='pony', tips='pony', pal=dict(hair((232, 196, 108)), **SKIN['pale'], **cloth((240, 240, 246), outline=(120, 120, 146)), **JEANS,
                                               R=(200, 60, 70), n=(150, 98, 56), m=(150, 60, 60)),
      sleeves='tee', cup=True, head_ov=mouth('.mm.', 'm'))
-char('sniper', head='long', tips='chin', pal=dict(hair((82, 50, 32)), **SKIN['olive'], **cloth((196, 40, 44)), **DARK_JEANS),
+char('sniper', head='long', tips='chin', pal=dict(BLACK_HAIR, **SKIN['olive'], **cloth((196, 40, 44)), **DARK_JEANS),
      sleeves='long', pattern=knit, head_ov=mouth('.mm.', 'm'))
 char('suster', head='side', tips='long', puff=(5, 6, 7, 8, 9), pal=dict(BLACK_HAIR, H=(120, 130, 176), **SKIN['tan'], **BLACK_TOP,
                                                                      **BLACK_PANTS, m=(90, 24, 30), U=(170, 116, 86), u=(120, 78, 58)),
@@ -632,18 +635,27 @@ char('suster', head='side', tips='long', puff=(5, 6, 7, 8, 9), pal=dict(BLACK_HA
 char('god', head='wavy', tips='long', pal=dict(hair((206, 168, 110)), **SKIN['light'], **cloth((40, 52, 110)), **BLACK_PANTS, y=(200, 150, 40)),
      sleeves='long', head_ov=merge(mouth('dmmd', 'm'), {'down': [(18, 5, 'd'), (18, 10, 'd')]}),
      torso_ov={'down': [(22, 6, 'P..P'), (23, 6, 'wPPw'), (24, 7, 'Y')], 'left': [(22, 5, 'P'), (23, 5, 'P'), (24, 5, 'Y')]})
-char('wgj', head='long', tips='long', pal=dict(hair((196, 122, 82)), **SKIN['pale'], **cloth((128, 82, 50)), **BLACK_PANTS),
-     sleeves='bare', pattern=knit, head_ov=merge(hoops('Y'), mouth('.mm.', 'm')),
+char('wgj', head='long', tips='long', pal=dict(hair((214, 166, 92), h=(255, 240, 180)), **SKIN['warm'], **cloth((250, 196, 220)), **LIGHT_DENIM,
+                                             X=(40, 30, 40), x=(120, 70, 110), h=(236, 84, 150), J=(196, 222, 238), j=(236, 246, 252),
+                                             n=(186, 128, 76), u=(80, 200, 120)),
+     sleeves='bare', cupR={'n': ['sSo', 'ods', 'JuJ', 'Jjs', 'Jnn', '.JJ'], 'f': ['sSo', 'sSo', 'ods', 'JuJ', 'Jjs', 'Jnn'],
+                           'b': ['sSo', 'ods', 'JuJ', 'Jjs', 'Jnn'], 'u': ['.u.', 'JuJ', 'Jjj', 'Jns', 'sSo']},
+     head_ov={'down': [(21, 3, 'Y'), (22, 2, 'Y'), (23, 3, 'Y'), (21, 12, 'Y'), (22, 13, 'Y'), (23, 12, 'Y'),
+                       (14, 4, 'XxXXXXxX'), (21, 7, 'hh')],
+              'left': [(21, 8, 'Y'), (22, 7, 'Y'), (23, 8, 'Y'), (14, 3, 'XxXX'), (21, 3, 'h')],
+              'up': [(14, 2, 'X'), (14, 13, 'X')]},
      torso_ov={'down': [(22, 2, 'oS'), (22, 12, 'So'), (22, 6, 'cKKc')], 'up': [(22, 2, 'oS'), (22, 12, 'So'), (22, 6, 'kKKk')],
                'left': [(22, 5, 'KKk')]})
 char('labaddie', head='long', tips='shag', puff=(6, 9), pal=dict(hair((142, 72, 44)), **SKIN['light'], **cloth((196, 198, 206), outline=(96, 96, 118)),
-                                                             **BLACK_PANTS, X=(24, 24, 30), x=(46, 46, 56), R=(226, 30, 40), h=(255, 120, 110)),
-     sleeves='long', glasses=glasses('R', 'h'), head_ov=mouth('.rr.', 'r'),
+                                                             **BLACK_PANTS, X=(24, 24, 30), x=(46, 46, 56), R=(178, 22, 36), l=(222, 240, 250)),
+     sleeves='long', head_ov={'down': [(18, 5, 'RR..RR'), (19, 4, 'RllRRllR'), (20, 4, 'RlERRElR'), (21, 5, 'RR..RR')],
+                              'left': [(18, 4, 'RR'), (19, 3, 'RllRR'), (20, 3, 'RlER'), (21, 4, 'RR')]},
      torso_ov={'down': [(22, 6, 'XxxX'), (23, 7, 'xx'), (24, 6, 'Xxx'), (25, 6, 'XxxX'), (26, 6, 'XxxX'), (23, 6, 'X'), (23, 9, 'X'), (24, 9, 'X')],
                'left': [(22, 5, 'xx'), (23, 5, 'Xx'), (24, 5, 'X'), (25, 5, 'X')]})
-char('deadwife', head='long', tips='long', veil=True, pal=dict(hair((112, 70, 40)), **SKIN['light'], **cloth((236, 236, 244), outline=(140, 140, 168)),
-                                                          X=(66, 36, 20), V=(250, 250, 255), v=(176, 176, 200), u=(220, 220, 236)),
-     sleeves='bare', legs='gown', head_ov={'down': [(21, 5, 'XXXXXX')], 'left': [(21, 2, 'XXX')]},
+char('deadwife', head='long', tips='long', veil=True, float=True, pal=dict(hair((112, 70, 40)), **SKIN['pale'], **cloth((236, 238, 248), outline=(130, 160, 214)),
+                                                          V=(246, 248, 255, 235), v=(150, 190, 240, 190), u=(214, 226, 246, 225), m=(186, 120, 140),
+                                                          J=(150, 190, 240, 150), j=(206, 224, 252, 200), **{',': (30, 20, 50, 70)}),
+     sleeves='bare', legs='gown', head_ov={'down': [(21, 7, 'mm')], 'left': [(21, 3, 'm')]},
      torso_ov={'down': [(22, 6, 'cddc')]})
 char('batman', head='long', tips='long', pal=dict(BLACK_HAIR, **SKIN['light'], **BLACK_TOP, **BLACK_PANTS, t=(120, 70, 30), T=(200, 140, 60)),
      sleeves='long', glasses=glasses('t', 'T'), head_ov=mouth('mPPm', 'm'),
@@ -732,10 +744,10 @@ def legs_for(kind, side):
         return out
     # gown: no feet, hem sways
     if side:
-        rows = ['....CKkcccC.....', '...CKkccccC.....', '...CKkcccccC....', '...CCCCCCCCC....']
+        rows = ['....CKkcccC.....', '...CKkccccC.....', '...JjKjjjjjJ....', '....J.jJ.jJ.....']
         keys = {'stand': 0, 'stepA': -1, 'stepB': 1}
     else:
-        rows = ['...CKkccccccC...', '..CKkccccccccC..', '..CKkccccccccC..', '..CCCCCCCCCCCC..']
+        rows = ['...CKkccccccC...', '..CKkccccccccC..', '..JjKjjjjjjjjJ..', '...J.jJjJ.jJ....']
         keys = {'stand': 0, 'stepL': -1, 'stepR': 1}
     for k, s in keys.items():
         r = list(rows)
@@ -764,14 +776,15 @@ def build_layers(cid):
         hrows = HEADS[c['head']][view]
         if c.get('puff') and view != 'left':
             hrows = puff(hrows, c['puff'])
-        head = layer(hrows, 22 - len(hrows))
+        sl = 1 if c.get('slouch') else 0
+        head = layer(hrows, 22 - len(hrows) + sl)
         if c.get('veil'):
             for a, b in (('1', 'O'), ('2', 'D'), ('3', 'M'), ('4', 'L')):
                 pal[a] = mix(pal[b], (250, 250, 255), 0.62)
             head = veil(head, view)
         for ov in (c.get('head_ov', {}).get(view, []) + (c.get('glasses') or {}).get(view, [])):
             overlay(head, [ov])
-        tips = layer(TIPS[c['tips']][view], 22)
+        tips = layer(TIPS[c['tips']][view], 22 + sl)
         if c.get('veil'):
             tips = veil_tips(tips, view)
         body = layer(TORSO[view], 22)
@@ -787,8 +800,8 @@ def build_layers(cid):
             arms = {k: remap(v, sm) for k, v in ARMS[c['sleeves']].items()}
             arms = {k: to_rows(apply_pattern(grid(v), fn)) for k, v in arms.items()}
         armsR = None
-        if c.get('cup') and view != 'left':
-            cupR = {'n': ['kKC', 'sSo', 'dWw', '.nn', '.Pw'], 'f': ['kKC', 'kKC', 'sSo', 'dWw', '.nn', '.Pw'],
+        if (c.get('cup') or c.get('cupR')) and view != 'left':
+            cupR = c.get('cupR') or {'n': ['kKC', 'sSo', 'dWw', '.nn', '.Pw'], 'f': ['kKC', 'kKC', 'sSo', 'dWw', '.nn', '.Pw'],
                     'b': ['kKC', 'dWw', '.nn', '.Pw'], 'u': ['.Pw', '.nn', 'oWw', 'oSs', 'CKk']}
             armsR = cupR if view == 'down' else None
             if view == 'up':      # cup hand appears on the viewer's left from behind
@@ -859,6 +872,8 @@ def sly(rows):
 def build_frames(cid):
     """-> {'down': [8 frames], 'left': [...], 'up': [...]} (frames are lists of 32 strings)"""
     L, pal, legs, legs_s = build_layers(cid)
+    c = CAST.get(cid, {})
+    cfb, cside = (FLOAT_FB, FLOAT_SIDE) if c.get('float') else (CYCLE_FB, CYCLE_SIDE)
     out = {}
     for view in ('down', 'up'):
         Lv = L[view]
@@ -866,14 +881,60 @@ def build_frames(cid):
             idle = L['idle'][view]
         else:
             idle = compose_fb(Lv, legs, view, 'stand', 0, 0, 0, 'n', 'n')
-        walk = [compose_fb(Lv, legs, view, *c) for c in CYCLE_FB]
+        walk = [compose_fb(Lv, legs, view, *cy) for cy in cfb]
         power = compose_fb(Lv, legs, view, 'stand', 0, 0, 0, 'u', 'u')
         out[view] = [idle] + walk + [idle, sly(idle), power]
     Lv = L['left']
     idle = L['idle']['left'] if 'idle' in L else compose_side(Lv, legs_s, 'stand', 0, 0, 0)
-    walk = [compose_side(Lv, legs_s, *c) for c in CYCLE_SIDE]
+    walk = [compose_side(Lv, legs_s, *cy) for cy in cside]
     out['left'] = [idle] + walk + [idle, sly(idle), idle]
+    for view in out:
+        fr = out[view]
+        if c.get('float'):
+            fr = [lift(f) for f in fr]
+        if c.get('cig'):
+            fr = [add_cig(f, view, i) for i, f in enumerate(fr)]
+        out[view] = fr
     return out, pal
+
+
+FLOAT_FB = [('stepL', -1, 0, 0, 'n', 'n'), ('stand', 0, 0, 0, 'n', 'n'), ('stepR', -1, 0, 0, 'n', 'n'), ('stand', 0, 0, 0, 'n', 'n')]
+FLOAT_SIDE = [('stepA', -1, 0, 0), ('stand', 0, 0, 0), ('stepB', -1, 0, 0), ('stand', 0, 0, 0)]
+
+
+def lift(rows, n=2):
+    """float: raise the figure n px and leave a faint shadow on the ground"""
+    out = list(rows[n:]) + [B16] * n
+    out[31] = '.....,,,,,,.....'
+    return out
+
+
+SMOKE = [[(0, -1, 'f'), (-1, -2, 'F'), (0, -3, 'F')], [(0, -1, 'f'), (0, -2, 'f'), (1, -3, 'F')],
+         [(1, -1, 'f'), (0, -2, 'F'), (-1, -3, 'F')], [(0, -1, 'f'), (1, -2, 'f'), (1, -3, 'F')]]
+
+
+def add_cig(rows, view, i):
+    """lit cigarette in the hand (front/back) or mouth (side) + drifting smoke"""
+    g = grid(rows)
+    if view == 'left':
+        ys = [y for y in range(17, 25) if g[y][2] == 'o']
+        y = ys[-1]
+        g[y][1], g[y][0] = 'W', 'R'
+        ex, ey = 0, y
+    else:
+        xs = range(15, 10, -1) if view == 'down' else range(0, 5)
+        hit = [(y, x) for y in range(30, 16, -1) for x in xs if g[y][x] in 'sS']
+        y, x = hit[0]
+        ex = min(15, x + 1) if view == 'down' else max(0, x - 1)
+        g[y - 1][ex] = 'W'
+        g[y - 2][ex] = 'W'
+        g[y - 3][ex] = 'R'
+        ey = y - 3
+    for dx, dy, ch in SMOKE[i % 4]:
+        X, Y = ex + dx, ey + dy
+        if 0 <= X < 16 and 0 <= Y < 32:
+            g[Y][X] = ch
+    return to_rows(g)
 
 
 def render(rows, pal):
@@ -886,7 +947,7 @@ def render(rows, pal):
             if ch != '.' and c is None:
                 raise KeyError('no colour for %r' % ch)
             if c:
-                px[x, y] = tuple(c[:3]) + (255,)
+                px[x, y] = tuple(c[:3]) + ((c[3],) if len(c) == 4 else (255,))
     return im
 
 
