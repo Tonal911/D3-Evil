@@ -4,7 +4,7 @@ export default {
   mount(root, api) {
     const c = document.createElement('canvas'); c.width = 320; c.height = 200; c.style.cssText = 'width:640px;height:400px;image-rendering:pixelated;cursor:crosshair';
     root.appendChild(c); const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-    const NEED = 6, FLY = 550, BX = 160, BY = 178, LANES = [52, 88, 124];
+    const NEED = 6, FLY = 550, BX = 160, BY = 178, LANES = [70, 102, 134];
     const S = { n: (api.saved && api.saved.n) || 0, people: [], tix: [], pops: [], cool: 0, done: false, FLY };
     root.__s = S;
     const SIGNS = ['FOOD BANK', 'CLEAN WATER', 'LITERACY', 'SHELTER'];
@@ -36,14 +36,14 @@ export default {
       for (const p of S.people) p.x += p.vx * dt;
       S.people = S.people.filter((p) => p.x > -30 && p.x < 350);
       S.tix = S.tix.filter((tk) => { if (t - tk.t0 >= FLY) { land(tk, t); return false; } return true; });
-      R('#9fe8e0', 0, 0, 320, 200); R('#d8dde6', 0, 36, 320, 104); for (const y of LANES) R('#c4cad6', 0, y + 2, 320, 2);
-      R('#f4ecd8', 0, 140, 320, 60);
+      R('#9fe8e0', 0, 0, 320, 200); R('#d8dde6', 0, 24, 320, 118); for (const y of LANES) R('#c4cad6', 0, y + 2, 320, 2);
+      R('#f4ecd8', 0, 142, 320, 58);
       for (const p of [...S.people].sort((a, b) => a.y - b.y)) {
         const x = p.x, y = p.y, j = Math.sin(t / 80 + x) > 0 ? 1 : 0;
         if (p.kid) { R(p.col, x - 4, y - 10, 8, 8); R('#ffd8b0', x - 3, y - 16, 6, 6); R('#ff6b6b', x - 4, y - 17, 8, 2); R('#1c1828', x - 3, y - 2, 2, 2 + j); R('#1c1828', x + 1, y - 2, 2, 3 - j);
           if (p.hit) R('#ffd84a', x + 3, y - 12, 6, 4); }
         else { R('#6b6680', x - 5, y - 18, 10, 16); R('#ffd8b0', x - 4, y - 25, 8, 7); R('#1c1828', x - 4, y - 2, 3, 2 + j); R('#1c1828', x + 1, y - 2, 3, 3 - j);
-          R('#8a5a2b', x - 1, y - 34, 2, 10); R('#fbf6ea', x - 18, y - 42, 36, 10); g.fillStyle = '#40b8b4'; g.font = "4px 'Press Start 2P'"; g.textAlign = 'center'; g.fillText(p.sign, x, y - 35); }
+          R('#8a5a2b', x - 1, y - 34, 2, 10); R('#fbf6ea', x - 25, y - 42, 50, 10); g.fillStyle = '#40b8b4'; g.font = "4px 'Press Start 2P'"; g.textAlign = 'center'; g.fillText(p.sign, x, y - 35); }
       }
       for (const tk of S.tix) { const f = (t - tk.t0) / FLY, x = BX + (tk.tx - BX) * f, y = BY + (tk.ty - BY) * f - Math.sin(f * Math.PI) * 30; R('#ffd84a', x - 4, y - 2, 8, 5); R('#1c1828', x - 1, y - 2, 1, 5); }
       R('#1c1828', BX - 22, BY - 8, 44, 24); R('#ffd84a', BX - 20, BY - 6, 40, 20); R('#c8a020', BX - 6, BY - 12, 12, 4); R('#fbf6ea', BX - 14, BY - 10, 28, 4);
