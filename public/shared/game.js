@@ -15,7 +15,11 @@ export const DIFFICULTY = {
   medium: { label: 'MEDIUM', blurb: '~4 days of evil to fill', gain: 1.0, cone: 6.5, chase: 1.08 },
   hard:   { label: 'HARD',   blurb: 'you need the whole week', gain: 0.8, cone: 7.5, chase: 1.15 },
 };
-export const FLAP_AT = 7 / 8;           // Friday 4:00pm: everyone gets pulled into the FLAP
+export const FLAP_AT = 7 / 8;
+export const ONBOARD_UNTIL = 0.5;       // after a lost week, Monday 9am-1pm is eaten by a client
+export const ONBOARD_SPEED = 3;         // ...but the clock runs 3x so it's ~80 real seconds
+// each failed week in a row escalates (max 3): faster, sharper facilitators, longer cooldowns
+export const ESCALATE = (L) => ({ speed: 1 + 0.15 * L, cone: 0.9 * L, half: 0.12 * L, cd: 1 + 0.5 * L, react: L });           // Friday 4:00pm: everyone gets pulled into the FLAP
 export const GAIN = { task: 0.12, dish: 0.12, dishAI: 0.05, workshop: 0.04, workshopAI: 0.012, aiMult: 0.22, caughtPenalty: 1.5, seedDrain: 0.012 };
 export const SPEED = 4.2;             // tiles / s
 export const RADIUS = 0.3;            // collision radius (tiles)
@@ -132,6 +136,12 @@ export const FLAP_LESSONS = [
   'Key learning: look busy LESS, be evil MORE.',
   'Progress is not linear. Neither is the caterpillar-dog.',
 ];
+export const RAMBLES = {
+  baldcap: ['So our thesis is basically: what if money, but MORE.', 'We only invest in founders who wake up at 4am.', 'I was bald before it was a strategy.', "We're pre-revenue but post-vibes.", "Our portfolio is mostly other portfolios.", 'Have you heard of compound interest? I invented it. Emotionally.'],
+  dogmom: ["Every dog is a CEO if you believe in them.", 'We are launching dog LinkedIn.', 'My dog has a podcast. Twelve listeners. All dogs.', "We don't say leash, we say partnership cord.", 'Our dogs are on a four-day work week.'],
+  paperbros: ['Paper is back. It never left. We never left.', 'We pivoted from paper to... thicker paper.', 'Have you SMELLED a fresh ream?', 'Our Q3 was mostly cardboard, honestly.', 'Digital is a phase.'],
+  chickenmag: ['This month\'s cover: chickens, but in winter.', 'We had a scandal. A rooster. I can\'t talk about it.', 'Print is not dead, it is just very, very tired.', 'Our readers are mostly chickens? We think?', 'We are doing a chicken of the year. It is a chicken.'],
+};
 export const WORKSHOPS = ['Making Space 101', 'Setting Norms & Respecting Them', 'Creating Boundaries (Together)', 'Quiet Leadership Intensive', 'Thriving in a Horizontal Hierarchy', 'Empathy Mapping: Advanced', 'Team Building is a Verb', 'Holding Space for Holding Space'];
 
 // one-on-one questions: [question, [answers...], correctIndex]

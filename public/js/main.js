@@ -77,7 +77,7 @@ function onSnap(m) {
   S.snaps.push({ t: now, ents: m.ents }); if (S.snaps.length > 6) S.snaps.shift();
   if (m.ph !== S.phase) { S.phase = m.ph; }
   if (m.lay !== undefined && m.lay !== S.layout) setLayout(m.lay);
-  S.meter = m.m; S.day = m.day; S.wd = m.wd || 1; S.cr = m.cr || CONE_RANGE; S.flapOn = m.fl; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
+  S.meter = m.m; S.day = m.day; S.wd = m.wd || 1; S.cr = m.cr || CONE_RANGE; S.flapOn = m.fl; S.chf = m.chf || CONE_HALF; S.ob = m.ob || null; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
   if (m.tasks) S.tasks = m.tasks;
   S.me = m.me || null;
   for (const e of m.ents) {
@@ -122,6 +122,8 @@ function onEvent(ev) {
       if (ev.phase === 'finale') { sfx.alert(); shake(10); }
       break;
     case 'workshop': if (ev.on) sfx.workshop(); break;
+    case 'nod': sfx.alert(); toast('"...right?" NOD! (SPACE)', 'big'); break;
+    case 'onboard': if (ev.on) sfx.workshop(); break;
     case 'flap': if (ev.on) showFlap(ev.data); else $('#flap').classList.add('hidden'); break;
     case 'wswarn': break;
   }
@@ -173,6 +175,7 @@ addEventListener('keydown', (e) => {
   if (!keys.has(k)) {
     if (k === 'f' || k === 'g') usePower(k.toUpperCase());
     if (k === 'q') send({ t: 'whisper' });
+    if (k === ' ' && S.ob) { send({ t: 'nod' }); }
     if (k === 'v') toggleMic();
     if (k === 'h') $('#help').classList.toggle('hidden');
     if (k === 'm') toast('Music ' + (toggleMusic() ? 'on' : 'off'));
@@ -228,7 +231,7 @@ function renderLobby() {
   st.textContent = `START ${DAY_LONG[wk.day - 1].toUpperCase()}`;
   $('#diff').innerHTML = 'DIFFICULTY: ' + Object.entries(DIFFICULTY).map(([k, d]) => `<button class="db${(wk.diff || 'medium') === k ? ' on' : ''}" data-k="${k}" title="${d.blurb}">${d.label}</button>`).join(' ') + ` <span>${(DIFFICULTY[wk.diff || 'medium']).blurb}</span>`;
   for (const b of document.querySelectorAll('#diff .db')) b.onclick = () => send({ t: 'difficulty', v: b.dataset.k });
-  $('#weekinfo').innerHTML = `<b>WEEK:</b> ${DAY_NAMES.map((d, i) => `<span class="${i + 1 < wk.day ? 'past' : i + 1 === wk.day ? 'now' : ''}">${d}</span>`).join(' ')} &nbsp; <b>EVIL METER:</b> ${wk.meter}% ${wk.log.length ? '&nbsp; <i>' + wk.log.map((l) => `${DAY_NAMES[l.day - 1]} +${l.gained}%`).join(' · ') + '</i>' : ''}`;
+  $('#weekinfo').innerHTML = `<b>WEEK ${wk.num || 1}${wk.level ? ` <span class="esc">ESCALATION ${'!'.repeat(wk.level)}</span>` : ''}:</b> ${DAY_NAMES.map((d, i) => `<span class="${i + 1 < wk.day ? 'past' : i + 1 === wk.day ? 'now' : ''}">${d}</span>`).join(' ')} &nbsp; <b>EVIL METER:</b> ${wk.meter}% ${wk.log.length ? '&nbsp; <i>' + wk.log.map((l) => `${DAY_NAMES[l.day - 1]} +${l.gained}%`).join(' · ') + '</i>' : ''}${wk.onboarding ? '<br><i>Last week failed: the meter got cut in half, and Monday morning belongs to a client.</i>' : ''}${wk.level ? `<br><i>Facilitators are ${wk.level === 1 ? 'more intense' : wk.level === 2 ? 'MUCH more intense' : 'UNHINGED'}: faster, sharper eyes, and your cooldowns are longer.</i>` : ''}`;
   $('#lobbyhint').textContent = S.phase === 'lobby' ? 'Pick a character. Anyone can start the day. Unpicked characters are played by AI.' : `A workday is in progress (${S.phase}). Pick a free character to jump in (you take over from the AI).`;
 }
 function saveName() { const n = $('#name').value.trim() || 'evil resident'; S.name = n; localStorage.setItem('d3name', n); send({ t: 'hello', name: n }); }
@@ -293,7 +296,7 @@ let sendT = 0;
 function updateLocal(dt) {
   const me = S.ents.get(S.myEid);
   if (!me || !local.active) return;
-  const locked = (me.fl & (4 | 8 | 32)) || !!S.ws || !!S.flapOn;
+  const locked = (me.fl & (4 | 8 | 32)) || !!S.ws || !!S.flapOn || !!S.ob;
   let dx = 0, dy = 0;
   if (!locked && document.activeElement.tagName !== 'INPUT') {
     if (keys.has('w') || keys.has('arrowup')) dy -= 1;
@@ -430,7 +433,7 @@ function visPoly(cx, cy, R) {
 function conePoly(e) {
   const pts = [[e.x, e.y]]; const N = 22;
   for (let i = 0; i <= N; i++) {
-    const a = e.fa - CONE_HALF + (i / N) * CONE_HALF * 2, dx = Math.cos(a), dy = Math.sin(a);
+    const H = S.chf || CONE_HALF; const a = e.fa - H + (i / N) * H * 2, dx = Math.cos(a), dy = Math.sin(a);
     let d = 0;
     while (d < (S.cr || CONE_RANGE)) { d += 0.15; const x = e.x + dx * d, y = e.y + dy * d; if (BLOCKS_SIGHT.has(tileAt(x | 0, y | 0))) break; if (S.smokes.some((s) => (x - s[0] / 10) ** 2 + (y - s[1] / 10) ** 2 < s[2] * s[2])) break; }
     pts.push([e.x + dx * d, e.y + dy * d]);
@@ -649,6 +652,9 @@ function drawHUD(t) {
       wb.classList.remove('hidden');
       const st = S.ws.facing ? ['danger', 'SHE IS LOOKING. HANDS OFF E.'] : S.ws.warn ? ['warn', '...she is about to turn around'] : ['safe', 'She is facing the screen. HOLD E (evil under the table)'];
       wb.innerHTML = `<div class="t">MANDATORY WORKSHOP: ${escapeHtml(S.ws.topic)}</div><div>${S.ws.left}s left. Do evil under the table. Don't get caught.</div><div class="eye ${st[0]}">${st[1]}</div>`;
+    } else if (S.ob) {
+      wb.classList.remove('hidden');
+      wb.innerHTML = `<div class="t">MONDAY ONBOARDING: ${escapeHtml(CHARS[S.ob.cid].name)}</div><div>The whole morning (9am-1pm) is theirs. Listen. Suffer.</div><div class="eye ${S.ob.nod ? 'danger' : 'safe'}">${S.ob.nod ? '"...RIGHT?" PRESS SPACE TO NOD' : 'nod along when they ask "right?"'}</div>`;
     } else wb.classList.add('hidden');
     drawMinimap();
   }

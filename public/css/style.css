@@ -75,3 +75,5 @@ input { font-family: 'VT323', monospace; font-size: 20px; background: #f4ecd8; c
 #flap .bars { display: flex; gap: 24px; align-items: flex-end; height: 260px; margin: 10px 0; } #flap .bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
 #flap .bar i { width: 60px; background: linear-gradient(#f45f8c, #8a2be2); border: 3px solid #1c1828; } #flap .bar span { font-family: 'Press Start 2P'; font-size: 11px; margin-top: 6px; }
 #flap .pg { text-align: right; font-family: 'Press Start 2P'; font-size: 9px; color: #888; margin-top: 10px; }
+
+#weekinfo .esc { background: #c62828; color: #fff; border-color: #ff8a80; font-family: 'Press Start 2P'; font-size: 10px; }
