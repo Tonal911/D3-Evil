@@ -1,0 +1,649 @@
+// 3D Evil Residency — client.
+import {
+  TILE, MAP_W, MAP_H, MAP_ROWS, TABLE_LAYOUTS, CHARS, PLAYABLE, COOLDOWNS, SPEED, LIGHT, CONE_RANGE, CONE_HALF, HEAR_VOICE, WHISPER_RANGE,
+  BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations,
+} from '../shared/game.js';
+import { initAudio, sfx, speak, setTension, toggleMusic, toggleTTS } from './audio.js';
+import { Voice } from './voice.js';
+
+const $ = (s) => document.querySelector(s);
+const cv = $('#game'), ctx = cv.getContext('2d');
+const FW = 36, FH = 52;
+const RITUAL = [{ x: 25.5, y: 8.5 }, { x: 28.5, y: 7.5 }, { x: 26.5, y: 9.5 }];
+const ITEMS = ['banana', 'paper', 'fish', 'cigarette', 'taco', 'dish', 'deck', 'seed', 'plastic', 'coffee', 'lightning', 'note'];
+const STATIONS = findStations();
+
+// ------------------------------------------------------------------ assets
+const img = {};
+function load(key, src) { return new Promise((res) => { const i = new Image(); i.onload = () => { img[key] = i; res(); }; i.onerror = () => res(); i.src = src; }); }
+let meta = {};
+async function loadAll() {
+  meta = await (await fetch('/assets/chars_meta.json')).json();
+  const jobs = [load('map', '/assets/map.png'), load('rocky', '/assets/rocky.png'), load('cat', '/assets/caterpillar.png'), load('catboss', '/assets/caterpillar_boss.png'), load('bat', '/assets/batman_tiny.png'), load('items', '/assets/items.png')];
+  for (const cid of Object.keys(meta)) {
+    jobs.push(load('c_' + cid, `/assets/chars/${cid}.png`), load('p_' + cid, `/assets/portraits/${cid}.png`));
+    if (meta[cid].power) jobs.push(load('cp_' + cid, `/assets/chars/${cid}_power.png`));
+  }
+  await Promise.all(jobs);
+}
+
+// ------------------------------------------------------------------ state
+const S = {
+  cid: null, myEid: null, name: localStorage.getItem('d3name') || '', roster: [], phase: 'lobby', layout: 0, grid: makeGrid(0),
+  snaps: [], ents: new Map(), tasks: [], meter: 0, day: 0, dishes: 0, smokes: [], proj: [], cat: null, rit: null, cage: 0, ws: null, me: null,
+  bubbles: new Map(), fx: [], reveal: new Map(), intelUntil: 0, intelIds: [], hr: null, toasts: [],
+};
+const local = { x: 0, y: 0, dir: 0, fp: -1, moving: false, active: false };
+const keys = new Set(); let mouse = { x: 0, y: 0 };
+let ws = null, voice = null, Z = 3, camX = 0, camY = 0, lastStep = 0, hbT = 0;
+
+// ------------------------------------------------------------------ net
+function connect() {
+  const room = new URLSearchParams(location.search).get('room') || 'main';
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?room=' + encodeURIComponent(room));
+  ws.onopen = () => { if (S.name) send({ t: 'hello', name: S.name }); };
+  ws.onmessage = (e) => onMsg(JSON.parse(e.data));
+  ws.onclose = () => { toast('Disconnected. Reconnecting...', 'warn'); setTimeout(connect, 1500); };
+}
+function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+window.__send = send; // handy for debugging from the console (debug cmds only work in rooms named dev*)
+
+function onMsg(m) {
+  switch (m.t) {
+    case 'welcome': S.cid = m.cid; voice.myCid = m.cid; setLayout(m.layout); break;
+    case 'roster': {
+      S.roster = m.players; S.phase = m.phase;
+      const mine = m.players.find((p) => p.cid === S.cid); S.myEid = mine ? mine.eid : null;
+      if (!S.myEid) local.active = false;
+      renderLobby(); $('#online').textContent = `${m.players.length} online`;
+      voice.syncPeers(m.players.filter((p) => p.eid).map((p) => p.cid));
+      break;
+    }
+    case 's': onSnap(m); break;
+    case 'toast': toast(m.text, m.kind); break;
+    case 'hr': onHR(m); break;
+    case 'reveal': for (const [id, a] of m.list) S.reveal.set(id, { a, until: performance.now() + m.dur * 1000 }); break;
+    case 'intel': S.intelUntil = performance.now() + m.dur * 1000; S.intelIds = m.ids; toast('INTEL: facilitators revealed for 8s', 'good'); break;
+    case 'rtc': voice.onSignal(m.from, m.data); break;
+    case 'peerleft': voice.drop(m.cid); break;
+    case 'err': toast(m.text, 'warn'); break;
+  }
+}
+
+function setLayout(i) { if (i == null) return; S.layout = i; S.grid = makeGrid(i); }
+
+function onSnap(m) {
+  const now = performance.now();
+  S.snaps.push({ t: now, ents: m.ents }); if (S.snaps.length > 6) S.snaps.shift();
+  if (m.ph !== S.phase) { S.phase = m.ph; }
+  if (m.lay !== undefined && m.lay !== S.layout) setLayout(m.lay);
+  S.meter = m.m; S.day = m.day; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
+  if (m.tasks) S.tasks = m.tasks;
+  S.me = m.me || null;
+  for (const e of m.ents) {
+    const [id, cid, x, y, dir, anim, fl, fa, fp] = e;
+    let o = S.ents.get(id); if (!o) { o = { id, cid }; S.ents.set(id, o); }
+    Object.assign(o, { sx: x / 100, sy: y / 100, dir, anim, fl, fa: fa / 100, fp });
+    if (id === S.myEid) {
+      if (!local.active || fp !== local.fp) { local.x = x / 100; local.y = y / 100; local.fp = fp; local.active = true; local.dir = dir; }
+    }
+  }
+  for (const ev of m.ev || []) onEvent(ev);
+}
+
+function onEvent(ev) {
+  const me = S.ents.get(S.myEid);
+  const near = (x, y, r = 12) => !me || Math.hypot(x - local.x, y - local.y) < r;
+  switch (ev.k) {
+    case 'say': {
+      const e = S.ents.get(ev.id);
+      const pos = e ? { x: e.sx, y: e.sy } : { x: ev.x, y: ev.y };
+      if (ev.kind === 'whisper' && me && Math.hypot(pos.x - local.x, pos.y - local.y) > (ev.range || WHISPER_RANGE + 2)) break;
+      S.bubbles.set(ev.id === -1 ? 'cat' : ev.id, { text: ev.text, kind: ev.kind, until: performance.now() + Math.min(6000, 1800 + ev.text.length * 70), x: ev.x, y: ev.y });
+      if (ev.kind === 'whisper' && near(pos.x, pos.y, 4)) sfx.whisper();
+      if (e && near(pos.x, pos.y, 9)) ttsFor(e.cid, ev.text, ev.kind);
+      break;
+    }
+    case 'toast': if (!ev.to || ev.to === S.cid) toast(ev.text, ev.kind); break;
+    case 'alert': { const t = S.ents.get(ev.target); if (ev.target === S.myEid) { sfx.alert(); shake(6); } else if (t && near(t.sx, t.sy, 10)) sfx.alert(); break; }
+    case 'fx': addFx(ev); break;
+    case 'dish': if (near(20.5, 23.5, 10)) sfx.dish(); break;
+    case 'phase':
+      if (ev.layout !== undefined) setLayout(ev.layout);
+      if (ev.phase === 'end') { $('#endscreen').classList.remove('hidden'); $('#endtext').innerHTML = ev.win ? 'ROCKY BRO IS FREE.<br><br>perfect calm. perfect peace. perfect evil.<br><br>no sweatpants please.' : '5:00PM.<br><br>everyone goes home.<br>rocky bro stays in the cage.<br><br>tomorrow, we ideate again.'; ev.win ? sfx.win() : sfx.lose(); }
+      else $('#endscreen').classList.add('hidden');
+      if (ev.phase === 'lobby') { S.tasks = []; S.reveal.clear(); }
+      if (ev.phase === 'finale') { sfx.alert(); shake(10); }
+      break;
+    case 'workshop': if (ev.on) sfx.workshop(); break;
+    case 'wswarn': break;
+  }
+}
+
+function ttsFor(cid, text, kind) {
+  const map = { wiggler: [/^bro/i, 0, 1, 0.8], batman: [/^Bat\./, 3, 0.9, 0.6], bolo: [/fish too/i, 2, 0.8, 0.7], mama: [/BELMONTS/i, 4, 1.1, 0.8], jackie: [/BLEAST/i, 5, 1.1, 1], sniper: [/TACO/i, 6, 1.2, 1.1], sugarjeff: [/./, 7, 0.85, 0.7], va: [/MWAHA/i, 8, 0.9, 0.4], wgj: [/APPLAUSE/, 1, 1, 1.4], god: [/./, 9, 0.7, 0.3], labaddie: [/own the whole/i, 10, 1, 1.2], wigglerOlder: [/older/, 0, 1, 0.8] };
+  if (text === "she's an older") return speak(text, 0, 1, 0.8);
+  const m = map[cid]; if (!m) return;
+  if (m[0].test(text)) speak(text.replace(/\*/g, ''), m[1], m[2], m[3]);
+  if (cid === 'jeffonica') sfx.sing();
+  if (cid === 'va' && /MWAHA/.test(text)) sfx.laugh();
+}
+
+// ------------------------------------------------------------------ fx
+function addFx(ev) {
+  const t = performance.now();
+  const near = !local.active || Math.hypot((ev.x ?? local.x) - local.x, (ev.y ?? local.y) - local.y) < 14;
+  S.fx.push({ ...ev, t0: t, dur: ev.fx === 'strikewarn' ? 1400 : undefined });
+  if (!near) return;
+  switch (ev.fx) {
+    case 'boom': sfx.boom(); shake(ev.big ? 16 : 8); break;
+    case 'kick': sfx.kick(); shake(5); break;
+    case 'lightning': sfx.lightning(); shake(12); break;
+    case 'applause': sfx.clap(); shake(6); break;
+    case 'laser': sfx.shot(); break;
+    case 'taco': sfx.boom(); sfx.pop(); shake(6); break;
+    case 'twinkle': sfx.twinkle(); break;
+    case 'bonk': sfx.bonk(); break;
+    case 'done': sfx.done(); break;
+    case 'hit': sfx.pop(); break;
+    case 'sing': sfx.sing(); break;
+    case 'laugh': sfx.laugh(); break;
+  }
+  if (ev.fx === 'smoke') for (let i = 0; i < 30; i++) S.fx.push({ fx: 'puff', x: ev.x + (Math.random() - 0.5) * ev.r * 1.6, y: ev.y + (Math.random() - 0.5) * ev.r * 1.6, t0: t + Math.random() * 600, dur: ev.dur * 1000 });
+}
+let shakeAmt = 0; function shake(a) { shakeAmt = Math.max(shakeAmt, a); }
+
+// ------------------------------------------------------------------ input
+addEventListener('keydown', (e) => {
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+    if (e.key === 'Enter' && document.activeElement.id === 'chat') { const v = e.target.value.trim(); if (v) send({ t: 'chat', text: v }); e.target.value = ''; e.target.blur(); }
+    if (e.key === 'Escape') document.activeElement.blur();
+    return;
+  }
+  initAudio();
+  const k = e.key.toLowerCase();
+  if (k === 'enter') { $('#chat').focus(); e.preventDefault(); return; }
+  if (!keys.has(k)) {
+    if (k === 'f' || k === 'g') usePower(k.toUpperCase());
+    if (k === 'q') send({ t: 'whisper' });
+    if (k === 'v') toggleMic();
+    if (k === 'h') $('#help').classList.toggle('hidden');
+    if (k === 'm') toast('Music ' + (toggleMusic() ? 'on' : 'off'));
+    if (k === 'n') toast('Voices ' + (toggleTTS() ? 'on' : 'off'));
+    if (k === 'escape') $('#help').classList.add('hidden');
+  }
+  keys.add(k);
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+});
+addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+cv.addEventListener('mousemove', (e) => { mouse = { x: e.clientX * devicePixelRatio, y: e.clientY * devicePixelRatio }; });
+cv.addEventListener('mousedown', () => initAudio());
+
+function aimAngle() {
+  const px = (local.x * TILE - camX) * Z, py = ((local.y - 0.5) * TILE - camY) * Z;
+  return Math.atan2(mouse.y - py, mouse.x - px);
+}
+function usePower(k) {
+  const me = S.ents.get(S.myEid); if (!me) return;
+  const cd = COOLDOWNS[me.cid]; if (!cd || !cd[k]) return;
+  send({ t: 'power', k, ax: aimAngle() });
+}
+async function toggleMic() {
+  initAudio();
+  const b = $('#micbtn');
+  if (!voice.stream || !voice.enabled) { const ok = await voice.enable(); if (!ok) { toast('Mic blocked. Allow microphone access in your browser.', 'warn'); return; } b.textContent = 'MIC ON'; b.classList.add('on'); }
+  else { voice.setMuted(true); b.textContent = 'MIC OFF'; b.classList.remove('on'); }
+}
+$('#micbtn').onclick = toggleMic;
+$('#helpbtn').onclick = () => $('#help').classList.toggle('hidden');
+$('#help').onclick = () => $('#help').classList.add('hidden');
+
+// ------------------------------------------------------------------ lobby UI
+function renderLobby() {
+  const inGame = !!S.myEid;
+  $('#lobby').classList.toggle('hidden', inGame);
+  $('#hud').classList.toggle('hidden', !inGame);
+  const grid = $('#chargrid'); grid.innerHTML = '';
+  const claims = new Map(S.roster.filter((p) => p.char).map((p) => [p.char, p]));
+  for (const cid of PLAYABLE) {
+    const c = CHARS[cid]; const by = claims.get(cid);
+    const d = document.createElement('div');
+    d.className = 'card' + (by ? (by.cid === S.cid ? ' mine' : ' taken') : '');
+    d.innerHTML = `<img src="/assets/portraits/${cid}.png" alt=""><div class="n">${c.name}</div><div class="b">${c.blurb}</div>${by ? `<div class="who">${escapeHtml(by.name)}</div>` : ''}`;
+    d.onclick = () => { if (by && by.cid !== S.cid) return; initAudio(); saveName(); send({ t: 'pick', char: cid }); };
+    grid.appendChild(d);
+  }
+  const st = $('#startbtn');
+  st.disabled = S.phase !== 'lobby';
+  $('#lobbyhint').textContent = S.phase === 'lobby' ? 'Pick a character. Anyone can start the day. Unpicked characters are played by AI.' : `A workday is in progress (${S.phase}). Pick a free character to jump in (you take over from the AI).`;
+}
+function saveName() { const n = $('#name').value.trim() || 'evil resident'; S.name = n; localStorage.setItem('d3name', n); send({ t: 'hello', name: n }); }
+$('#name').value = S.name;
+$('#name').addEventListener('change', saveName);
+$('#startbtn').onclick = () => { initAudio(); saveName(); send({ t: 'start' }); };
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+$('#quote').textContent = '"' + BIBLE[(Math.random() * BIBLE.length) | 0] + '"';
+
+// ------------------------------------------------------------------ HR minigame
+function onHR(m) {
+  const box = $('#hr');
+  if (m.done) { box.classList.add('hidden'); S.hr = null; if (m.why) toast(m.why, 'good'); return; }
+  S.hr = m;
+  box.classList.remove('hidden');
+  $('#hrface').src = m.room === 'fishbowl' ? '/assets/portraits/wgj.png' : '/assets/portraits/labaddie.png';
+  $('#hrtitle').textContent = m.room === 'fishbowl' ? 'THE FISHBOWL · one-on-one with White Girl Jesus' : 'QUICK ONE-ON-ONE · the quiet room';
+  if (m.correct === false) { sfx.clap(); shake(8); }
+  if (m.correct === true) sfx.done();
+  if (m.qi === 0 && m.correct === undefined) sfx.caught();
+  const a = $('#hra'); a.innerHTML = '';
+  if (m.q) {
+    $('#hrq').textContent = m.q[0];
+    m.q[1].forEach((txt, i) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = () => send({ t: 'answer', i }); a.appendChild(b); });
+  } else {
+    $('#hrq').textContent = m.room === 'fishbowl' ? 'Thank you for holding space. Now wait for Suster-Chan.' : 'Great check-in. Back to work, leader.';
+  }
+}
+
+// ------------------------------------------------------------------ toasts
+function toast(text, kind = 'info') {
+  const d = document.createElement('div'); d.className = 'toast ' + kind; d.textContent = text;
+  const box = $('#toasts'); box.prepend(d);
+  while (box.children.length > 6) box.lastChild.remove();
+  setTimeout(() => d.remove(), kind === 'big' ? 9000 : 6000);
+}
+
+// ------------------------------------------------------------------ simulation (local player)
+let sendT = 0;
+function updateLocal(dt) {
+  const me = S.ents.get(S.myEid);
+  if (!me || !local.active) return;
+  const locked = (me.fl & (4 | 8 | 32)) || (S.ws && true);
+  let dx = 0, dy = 0;
+  if (!locked && document.activeElement.tagName !== 'INPUT') {
+    if (keys.has('w') || keys.has('arrowup')) dy -= 1;
+    if (keys.has('s') || keys.has('arrowdown')) dy += 1;
+    if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
+    if (keys.has('d') || keys.has('arrowright')) dx += 1;
+  }
+  const holding = keys.has('e') && document.activeElement.tagName !== 'INPUT';
+  if (dx || dy) {
+    const l = Math.hypot(dx, dy); const sp = SPEED * (holding ? 0 : 1);
+    if (sp) { moveWithCollision(S.grid, local, (dx / l) * sp * dt, (dy / l) * sp * dt); local.dir = dirFrom(dx, dy, local.dir); }
+    local.moving = !!sp;
+    if (performance.now() - lastStep > 330 && sp) { lastStep = performance.now(); sfx.step(); }
+  } else local.moving = false;
+  sendT -= dt;
+  if (sendT <= 0) { sendT = 0.05; send({ t: 'in', x: +local.x.toFixed(3), y: +local.y.toFixed(3), dir: local.dir, moving: local.moving, hold: holding, fp: local.fp, aim: aimAngle() }); }
+}
+
+// interpolated entity positions
+function lerpEnts() {
+  const now = performance.now() - 110;
+  const sn = S.snaps; if (sn.length < 2) { for (const e of S.ents.values()) { e.x = e.sx; e.y = e.sy; } return; }
+  let a = sn[0], b = sn[1];
+  for (let i = 0; i < sn.length - 1; i++) if (sn[i].t <= now && sn[i + 1].t >= now) { a = sn[i]; b = sn[i + 1]; }
+  if (now > sn[sn.length - 1].t) { a = sn[sn.length - 2]; b = sn[sn.length - 1]; }
+  const k = Math.max(0, Math.min(1, (now - a.t) / Math.max(1, b.t - a.t)));
+  const pa = new Map(a.ents.map((e) => [e[0], e]));
+  for (const eb of b.ents) {
+    const e = S.ents.get(eb[0]); if (!e) continue;
+    const ea = pa.get(eb[0]) || eb;
+    const ax = ea[2] / 100, ay = ea[3] / 100, bx = eb[2] / 100, by = eb[3] / 100;
+    if (Math.hypot(bx - ax, by - ay) > 2) { e.x = bx; e.y = by; } else { e.x = ax + (bx - ax) * k; e.y = ay + (by - ay) * k; }
+  }
+  const me = S.ents.get(S.myEid);
+  if (me && local.active) { me.x = local.x; me.y = local.y; me.dir = local.dir; if (!(me.fl & 1) && !(me.fl & 2)) me.anim = local.moving ? 1 : me.anim === 1 ? 0 : me.anim; }
+}
+
+// ------------------------------------------------------------------ rendering helpers
+const W2S = (x, y) => [Math.round((x * TILE - camX) * Z), Math.round((y * TILE - camY) * Z)];
+function visible(x, y) {
+  if (!fogOn()) return true;
+  const d = Math.hypot(x - local.x, y - local.y);
+  return d < lightRadius() && los(local.x, local.y, x, y);
+}
+function fogOn() { return local.active && (S.phase === 'work' || S.phase === 'finale'); }
+function lightRadius() {
+  const me = S.ents.get(S.myEid);
+  let r = LIGHT; if (me && me.cid === 'bolo' && !local.moving && (me.anim === 0 || me.anim === 2)) r += 3; // universe sense
+  return r;
+}
+
+function drawChar(e, t) {
+  const cid = e.cid; const fl = e.fl || 0;
+  if (fl & 32) return;
+  let [sx, sy] = W2S(e.x, e.y);
+  const floaty = cid === 'deadwife' || (cid === 'god' && fl & 1) || (cid === 'bolo' && fl & 1);
+  if (floaty) sy -= Math.round((cid === 'god' ? 10 : 6) + Math.sin(t / 300 + e.id) * 3) * Z;
+  // shadow
+  ctx.fillStyle = 'rgba(20,16,30,.35)'; ctx.beginPath(); ctx.ellipse(sx, Math.round((e.y * TILE - camY) * Z), 10 * Z, 3.5 * Z, 0, 0, Math.PI * 2); ctx.fill();
+  if (fl & 64) { const b = img.bat; if (b) ctx.drawImage(b, sx - (b.width * Z) / 2, sy - b.height * Z, b.width * Z, b.height * Z); return; }
+  // auras
+  if (fl & 1) {
+    const col = { god: '255,220,90', bolo: '110,200,255', jackie: '255,140,20', rager: '250,220,60', va: '220,40,40', mama: '200,200,200', doc: '120,255,170', papa: '255,240,160' }[cid];
+    if (col) { const g = ctx.createRadialGradient(sx, sy - 26 * Z, 2, sx, sy - 26 * Z, 30 * Z); g.addColorStop(0, `rgba(${col},.55)`); g.addColorStop(1, `rgba(${col},0)`); ctx.fillStyle = g; ctx.fillRect(sx - 30 * Z, sy - 56 * Z, 60 * Z, 60 * Z); }
+    if (cid === 'bolo') for (let i = 0; i < 6; i++) { const a = t / 400 + i; ctx.fillStyle = 'rgba(180,230,255,.8)'; ctx.fillRect(sx + Math.cos(a) * 20 * Z, sy - 26 * Z + Math.sin(a) * 14 * Z, 3 * Z, 3 * Z); }
+  }
+  if (fl & 2048) { ctx.strokeStyle = 'rgba(220,40,40,.8)'; ctx.lineWidth = Z; ctx.strokeRect(sx - 14 * Z, sy - 52 * Z, 28 * Z, 54 * Z); }
+  if (fl & 2 && !(fl & 1)) { const g = ctx.createRadialGradient(sx, sy - 22 * Z, 2, sx, sy - 22 * Z, 26 * Z); g.addColorStop(0, 'rgba(255,60,140,.45)'); g.addColorStop(1, 'rgba(255,60,140,0)'); ctx.fillStyle = g; ctx.fillRect(sx - 26 * Z, sy - 50 * Z, 52 * Z, 52 * Z); }
+  let sheet = img['c_' + cid];
+  const rageTwitch = cid === 'rager' && ((t + e.id * 777) % 5300) < 95;
+  if ((fl & 1 || rageTwitch) && img['cp_' + cid]) sheet = img['cp_' + cid];
+  if (!sheet) return;
+  let col = 0;
+  switch (e.anim) { case 1: col = 1 + (Math.floor(t / 120 + e.id) % 4); break; case 2: col = Math.floor(t / 260 + e.id) % 3 === 0 ? 0 : 5; break; case 3: col = 6; break; case 4: col = 7; break; default: col = 0; }
+  if ((fl & 1) && cid === 'bolo') col = 7;
+  const row = e.dir || 0;
+  ctx.save();
+  const flip = S.fx.find((f) => f.fx === 'flip' && f.id === e.id && t - f.t0 < 450);
+  if (flip) { const k = (t - flip.t0) / 450; ctx.translate(sx, sy - 26 * Z - Math.sin(k * Math.PI) * 26 * Z); ctx.rotate(-k * Math.PI * 2); ctx.translate(-sx, -(sy - 26 * Z)); }
+  if (fl & 4) { ctx.translate(sx, sy); ctx.rotate(Math.sin(t / 80) * 0.12); ctx.translate(-sx, -sy); }
+  if (cid === 'deadwife') ctx.globalAlpha = 0.82;
+  ctx.drawImage(sheet, col * FW, row * FH, FW, FH, sx - (FW * Z) / 2, sy - FH * Z + 2 * Z, FW * Z, FH * Z);
+  ctx.restore();
+  if (fl & 4) for (let i = 0; i < 3; i++) { const a = t / 200 + (i * Math.PI * 2) / 3; drawText('*', sx + Math.cos(a) * 10 * Z, sy - 54 * Z + Math.sin(a) * 3 * Z, '#ffd84a', 8); }
+  if (fl & 256) drawText('!', sx, sy - 58 * Z, '#ff4040', 14);
+  // revealed allegiance
+  const rv = S.reveal.get(e.id);
+  if (rv && rv.until > performance.now()) drawText(rv.a === 'ally' ? '✔' : rv.a === 'snitch' ? '!' : '?', sx + 12 * Z, sy - 50 * Z, rv.a === 'ally' ? '#7cf29b' : rv.a === 'snitch' ? '#ff6b6b' : '#bbb', 10);
+  // human names
+  if (fl & 512 && e.id !== S.myEid) { const p = S.roster.find((r) => r.eid === e.id); if (p) drawText(p.name, sx, sy - 56 * Z, '#9fe8e0', 6); }
+}
+
+function drawText(s, x, y, color = '#fff', size = 8, align = 'center') {
+  ctx.font = `${size * Z * 0.5}px 'Press Start 2P', monospace`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.lineWidth = Math.max(2, Z * 1.2); ctx.strokeStyle = '#1c1828'; ctx.strokeText(s, x, y); ctx.fillStyle = color; ctx.fillText(s, x, y);
+}
+
+function wrap(text, max) {
+  const words = text.split(' '); const lines = []; let cur = '';
+  for (const w of words) { if ((cur + ' ' + w).trim().length > max) { lines.push(cur.trim()); cur = w; } else cur += ' ' + w; }
+  if (cur.trim()) lines.push(cur.trim()); return lines;
+}
+function drawBubble(x, y, text, kind) {
+  const fs = Math.max(14, Math.round(Z * 6.5));
+  ctx.font = `${kind === 'whisper' ? 'italic ' : ''}${fs}px 'VT323', monospace`;
+  const lines = wrap(text, 26); const lh = fs * 0.95;
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 12; const h = lines.length * lh + 8;
+  const bx = Math.round(x - w / 2), by = Math.round(y - h - 8);
+  ctx.fillStyle = kind === 'shout' ? '#fff1b8' : kind === 'whisper' ? '#e4d9ff' : kind === 'sing' ? '#ffd6ec' : '#fbf6ea';
+  ctx.strokeStyle = '#1c1828'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.rect(bx, by, w, h); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 5, by + h); ctx.lineTo(x, by + h + 7); ctx.lineTo(x + 5, by + h); ctx.fill();
+  ctx.fillStyle = '#1c1828'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  lines.forEach((l, i) => ctx.fillText(l, x, by + 4 + i * lh));
+}
+
+function item(name, x, y, s = 1, rot = 0) {
+  const i = ITEMS.indexOf(name); if (i < 0 || !img.items) return;
+  ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot);
+  ctx.drawImage(img.items, i * 16, 0, 16, 16, -8 * Z * s, -8 * Z * s, 16 * Z * s, 16 * Z * s); ctx.restore();
+}
+
+// visibility polygon for the fog
+function visPoly(cx, cy, R) {
+  const pts = []; const N = 220;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+    let d = 0;
+    while (d < R) { d += 0.1; const x = cx + dx * d, y = cy + dy * d; if (BLOCKS_SIGHT.has(tileAt(x | 0, y | 0))) { d += 0.35; break; } }
+    pts.push([cx + dx * Math.min(d, R), cy + dy * Math.min(d, R)]);
+  }
+  return pts;
+}
+function conePoly(e) {
+  const pts = [[e.x, e.y]]; const N = 22;
+  for (let i = 0; i <= N; i++) {
+    const a = e.fa - CONE_HALF + (i / N) * CONE_HALF * 2, dx = Math.cos(a), dy = Math.sin(a);
+    let d = 0;
+    while (d < CONE_RANGE) { d += 0.15; const x = e.x + dx * d, y = e.y + dy * d; if (BLOCKS_SIGHT.has(tileAt(x | 0, y | 0))) break; if (S.smokes.some((s) => (x - s[0] / 10) ** 2 + (y - s[1] / 10) ** 2 < s[2] * s[2])) break; }
+    pts.push([e.x + dx * d, e.y + dy * d]);
+  }
+  return pts;
+}
+
+const fog = document.createElement('canvas'), fctx = fog.getContext('2d');
+
+// ------------------------------------------------------------------ frame
+let lastT = performance.now();
+function frame(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  resize();
+  updateLocal(dt);
+  lerpEnts();
+  const me = S.ents.get(S.myEid);
+  // camera
+  const fx = me && local.active ? local.x : 20, fy = me && local.active ? local.y - 0.7 : 30;
+  const vw = cv.width / Z, vh = cv.height / Z;
+  camX = Math.round(Math.max(-vw / 2 + 4 * TILE, Math.min(MAP_W * TILE - vw / 2 - 4 * TILE, fx * TILE - vw / 2)) );
+  camY = Math.round(Math.max(-vh / 3, Math.min(MAP_H * TILE - vh / 1.5, fy * TILE - vh / 2)));
+  if (shakeAmt > 0.3) { camX += (Math.random() - 0.5) * shakeAmt / Z; camY += (Math.random() - 0.5) * shakeAmt / Z; shakeAmt *= 0.85; }
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#16141f'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (img.map) ctx.drawImage(img.map, Math.round(-camX * Z), Math.round(-camY * Z), img.map.width * Z, img.map.height * Z);
+  drawWorldObjects(t);
+  // facilitator cones (under sprites)
+  if (S.phase === 'work' || S.phase === 'finale') for (const e of S.ents.values()) {
+    if (CHARS[e.cid]?.role !== 'facilitator' || e.fl & 4) continue;
+    if (fogOn() && !visible(e.x, e.y) && Math.hypot(e.x - local.x, e.y - local.y) > lightRadius() + CONE_RANGE) continue;
+    const poly = conePoly(e);
+    ctx.fillStyle = e.fl & 256 ? 'rgba(255,60,60,.22)' : 'rgba(255,236,140,.17)';
+    ctx.beginPath(); poly.forEach(([x, y], i) => { const [px, py] = W2S(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.closePath(); ctx.fill();
+  }
+  // entities
+  const list = [...S.ents.values()].filter((e) => e.x !== undefined && (e.id === S.myEid || visible(e.x, e.y)));
+  list.sort((a, b) => a.y - b.y);
+  for (const e of list) drawChar(e, t);
+  drawCaterpillar(t);
+  drawProjectiles(t);
+  drawFx(t);
+  // fog of war
+  if (fogOn()) {
+    fog.width = cv.width; fog.height = cv.height;
+    fctx.fillStyle = 'rgba(10,8,20,.93)'; fctx.fillRect(0, 0, fog.width, fog.height);
+    fctx.globalCompositeOperation = 'destination-out';
+    const R = lightRadius(); const poly = visPoly(local.x, local.y - 0.2, R);
+    const [cx, cy] = W2S(local.x, local.y - 0.2);
+    const g = fctx.createRadialGradient(cx, cy, R * TILE * Z * 0.55, cx, cy, R * TILE * Z);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    fctx.fillStyle = g; fctx.beginPath(); poly.forEach(([x, y], i) => { const [px, py] = W2S(x, y); i ? fctx.lineTo(px, py) : fctx.moveTo(px, py); }); fctx.closePath(); fctx.fill();
+    fctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(fog, 0, 0);
+    // intel: facilitators shown through walls
+    if (performance.now() < S.intelUntil) for (const id of S.intelIds) { const e = S.ents.get(id); if (e) { const [px, py] = W2S(e.x, e.y); ctx.strokeStyle = '#b478ff'; ctx.lineWidth = 2 * Z; ctx.strokeRect(px - 10 * Z, py - 46 * Z, 20 * Z, 46 * Z); drawText(CHARS[e.cid].name, px, py - 50 * Z, '#b478ff', 6); } }
+  }
+  // task markers (on top of fog so you can navigate)
+  for (const tk of S.tasks) {
+    const [px, py] = W2S(tk.x, tk.y - 0.3); const b = Math.sin(t / 200) * 3 * Z;
+    drawText('!', px, py - 10 * Z + b, '#ffd84a', 12);
+  }
+  // bubbles
+  for (const [id, b] of S.bubbles) {
+    if (b.until < performance.now()) { S.bubbles.delete(id); continue; }
+    let x, y;
+    if (id === 'cat') { if (!S.cat) continue; x = S.cat[0] / 100; y = S.cat[1] / 100; }
+    else { const e = S.ents.get(id); if (!e || e.x === undefined) continue; x = e.x; y = e.y; }
+    const vis = visible(x, y) || b.kind === 'shout' && Math.hypot(x - local.x, y - local.y) < 11;
+    if (!vis) continue;
+    const [px, py] = W2S(x, y);
+    drawBubble(px, py - 52 * Z, b.text, b.kind);
+  }
+  drawHUD(t);
+  // proximity voice volumes + tension
+  if (me && local.active) {
+    const vol = {};
+    for (const p of S.roster) { if (!p.eid || p.cid === S.cid) continue; const e = S.ents.get(p.eid); if (!e) continue; const d = Math.hypot(e.x - local.x, e.y - local.y); let v = Math.max(0, Math.min(1, 1 - (d - 2) / (HEAR_VOICE - 2))); if (v > 0 && !los(local.x, local.y, e.x, e.y)) v *= 0.35; vol[p.cid] = v; }
+    voice.setVolumes(vol);
+    let tension = 0;
+    for (const e of S.ents.values()) if (CHARS[e.cid]?.role === 'facilitator') { const d = Math.hypot(e.x - local.x, e.y - local.y); if (d < 8) tension = Math.max(tension, 1 - d / 8); }
+    if (me.fl & 2) tension = Math.min(1, tension * 1.6);
+    setTension(fogOn() ? tension : 0);
+    if (fogOn() && tension > 0.35 && t > hbT) { hbT = t + 900 - tension * 450; sfx.heartbeat(tension); }
+  }
+  requestAnimationFrame(frame);
+}
+
+function drawWorldObjects(t) {
+  // briefing tables for current layout
+  for (const [tx, ty, w, h] of TABLE_LAYOUTS[S.layout].tables) {
+    const [px, py] = W2S(tx, ty);
+    ctx.fillStyle = '#e9e3d4'; ctx.fillRect(px + 2 * Z, py + 2 * Z, w * TILE * Z - 4 * Z, h * TILE * Z - 4 * Z);
+    ctx.fillStyle = '#c9c1ad'; ctx.fillRect(px + 2 * Z, py + h * TILE * Z - 6 * Z, w * TILE * Z - 4 * Z, 4 * Z);
+    ctx.strokeStyle = '#1c1828'; ctx.lineWidth = Z; ctx.strokeRect(px + 2 * Z, py + 2 * Z, w * TILE * Z - 4 * Z, h * TILE * Z - 4 * Z);
+    const cols = ['#f45f8c', '#40b8b4', '#fac83c', '#6e9ef0'];
+    for (let i = 0; i < w; i++) { ctx.fillStyle = cols[(tx + i) % 4]; ctx.fillRect(px + (i * TILE + 7) * Z, py - 6 * Z, 10 * Z, 6 * Z); ctx.fillRect(px + (i * TILE + 7) * Z, py + h * TILE * Z, 10 * Z, 6 * Z); }
+  }
+  // dish pile
+  const n = Math.min(S.dishes, 60);
+  for (let i = 0; i < n; i++) { const [px, py] = W2S(20.6 + ((i * 37) % 9) / 10 - 0.4, 23.6); item('dish', px, py - i * 2.2 * Z, 0.8, ((i * 13) % 7 - 3) * 0.05); }
+  if (S.dishes > 0) { const [px, py] = W2S(21, 23); if (S.dishes >= 10) drawText(`${S.dishes}`, px, py - n * 2.2 * Z - 12 * Z, '#fff', 6); }
+  // Rocky Bro's cage
+  const [cx, cy] = W2S(27, 8.9);
+  if (img.rocky) {
+    const free = S.cage === 1; const bounce = free ? Math.abs(Math.sin(t / 180)) * 14 * Z : Math.sin(t / 900) * Z;
+    const ox = free ? Math.sin(t / 700) * 20 * Z : 0;
+    ctx.drawImage(img.rocky, cx - (img.rocky.width * Z) / 2 + ox, cy - img.rocky.height * Z - bounce, img.rocky.width * Z, img.rocky.height * Z);
+    if (!free) { ctx.fillStyle = '#3a3a44'; for (let i = 0; i <= 8; i++) ctx.fillRect(cx - 24 * Z + i * 6 * Z, cy - 54 * Z, 2 * Z, 54 * Z); ctx.fillRect(cx - 25 * Z, cy - 56 * Z, 52 * Z, 4 * Z); ctx.fillRect(cx - 25 * Z, cy - 2 * Z, 52 * Z, 4 * Z); drawText('ROCKY BRO', cx, cy - 62 * Z, '#ffd84a', 6); }
+  }
+  // ritual circles
+  if (S.rit) RITUAL.forEach((r, i) => {
+    const [px, py] = W2S(r.x, r.y); const p = S.rit[i] / 8;
+    ctx.strokeStyle = p >= 1 ? '#7cf29b' : `rgba(255,60,200,${0.5 + Math.sin(t / 150) * 0.3})`; ctx.lineWidth = 2 * Z;
+    ctx.beginPath(); ctx.ellipse(px, py, 14 * Z, 6 * Z, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,60,200,.35)'; ctx.beginPath(); ctx.moveTo(px, py); ctx.ellipse(px, py, 14 * Z, 6 * Z, 0, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.fill();
+  });
+  // smoke
+  for (const s of S.smokes) { const [px, py] = W2S(s[0] / 10, s[1] / 10); const g = ctx.createRadialGradient(px, py, 0, px, py, s[2] * TILE * Z); g.addColorStop(0, 'rgba(200,200,205,.75)'); g.addColorStop(1, 'rgba(200,200,205,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, s[2] * TILE * Z, 0, Math.PI * 2); ctx.fill(); }
+}
+
+function drawCaterpillar(t) {
+  if (!S.cat) return;
+  const [x, y, dir, boss, stun] = S.cat;
+  const wx = x / 100, wy = y / 100;
+  if (!visible(wx, wy) && !boss) return;
+  const im = boss ? img.catboss : img.cat; if (!im) return;
+  const [px, py] = W2S(wx, wy);
+  ctx.save(); ctx.translate(px, py);
+  if (dir === 2) ctx.scale(-1, 1);
+  const wob = Math.sin(t / 120) * 0.04; ctx.transform(1, 0, wob, 1, 0, 0);
+  if (stun) ctx.rotate(Math.sin(t / 60) * 0.1);
+  ctx.drawImage(im, (-im.width * Z) / 2, -im.height * Z, im.width * Z, im.height * Z);
+  ctx.restore();
+}
+
+function drawProjectiles() {
+  for (const [k, x, y] of S.proj) { const [px, py] = W2S(x / 100, y / 100 - 0.6); item(k === 'fish' ? 'fish' : 'cigarette', px, py, 1, performance.now() / 100); }
+}
+
+function drawFx(t) {
+  S.fx = S.fx.filter((f) => t - f.t0 < (f.dur || 1600));
+  for (const f of S.fx) {
+    const k = (t - f.t0) / (f.dur || 1600); if (k < 0) continue;
+    const [px, py] = f.x !== undefined ? W2S(f.x, f.y) : [0, 0];
+    if (f.x !== undefined && !visible(f.x, f.y) && !['lightning', 'boom', 'strikewarn'].includes(f.fx)) continue;
+    switch (f.fx) {
+      case 'boom': case 'kick': {
+        const r = (f.fx === 'boom' ? (f.big ? 70 : 40) : 26) * Z * Math.min(1, k * 4);
+        ctx.fillStyle = `rgba(255,${160 - k * 120},40,${1 - k})`; ctx.beginPath(); ctx.arc(px, py - 12 * Z, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(255,240,160,${1 - k * 1.5})`; ctx.beginPath(); ctx.arc(px, py - 12 * Z, r * 0.5, 0, Math.PI * 2); ctx.fill();
+        if (f.fx === 'kick') drawText('BLEAST!', px, py - 40 * Z - k * 20 * Z, '#ff8c14', 10);
+        break;
+      }
+      case 'lightning': {
+        if (k < 0.5) { ctx.strokeStyle = `rgba(255,240,120,${1 - k * 2})`; ctx.lineWidth = 4 * Z; ctx.beginPath(); let lx = px, ly = py - 300 * Z; ctx.moveTo(lx, ly); for (let i = 0; i < 8; i++) { lx = px + (Math.random() - 0.5) * 30 * Z; ly += 300 * Z / 8; ctx.lineTo(lx, ly); } ctx.stroke(); }
+        if (k < 0.15) { ctx.fillStyle = 'rgba(255,255,220,.35)'; ctx.fillRect(0, 0, cv.width, cv.height); }
+        break;
+      }
+      case 'strikewarn': { ctx.strokeStyle = `rgba(255,50,50,${0.5 + Math.sin(t / 50) * 0.5})`; ctx.lineWidth = 2 * Z; ctx.beginPath(); ctx.ellipse(px, py, TILE * Z, TILE * Z * 0.45, 0, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = `rgba(255,50,50,${0.15 + k * 0.3})`; ctx.fill(); break; }
+      case 'applause': { ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = 3 * Z; ctx.beginPath(); ctx.arc(px, py - 20 * Z, k * 90 * Z, 0, Math.PI * 2); ctx.stroke(); drawText('CLAP', px, py - 60 * Z, '#fff', 12); break; }
+      case 'laser': { if (k < 0.3) { const [x2, y2] = W2S(f.x2, f.y2); ctx.strokeStyle = `rgba(255,40,40,${1 - k * 3})`; ctx.lineWidth = 2 * Z; ctx.beginPath(); ctx.moveTo(px, py - 24 * Z); ctx.lineTo(x2, y2 - 24 * Z); ctx.stroke(); } break; }
+      case 'tacothrow': { if (k < 0.45) { const kk = k / 0.45; const [x2, y2] = W2S(f.x2, f.y2); item('taco', px + (x2 - px) * kk, py + (y2 - py) * kk - Math.sin(kk * Math.PI) * 60 * Z - 20 * Z, 1.4, kk * 8); } break; }
+      case 'taco': { for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; item('taco', px + Math.cos(a) * k * 80 * Z, py - 20 * Z + Math.sin(a) * k * 50 * Z, 1, a + k * 6); } if (k < 0.5) drawText('TACO EXPLOSION!', px, py - 70 * Z, '#fac83c', 11); break; }
+      case 'twinkle': for (let i = 0; i < 8; i++) { const a = i + k * 5; drawText('✦', px + Math.cos(a) * 18 * Z, py - 30 * Z + Math.sin(a) * 18 * Z, '#fff6a0', 8); } break;
+      case 'banana': item('banana', px + k * 10 * Z, py - k * 30 * Z, 1.2, k * 10); break;
+      case 'papers': for (let i = 0; i < 6; i++) item('paper', px + (i - 3) * 10 * Z * k, py - 20 * Z - Math.sin(k * 3 + i) * 20 * Z, 0.9, i + k * 4); break;
+      case 'deck': { const e = S.ents.get(f.id); if (e && k < 0.95) { const [ex, ey] = W2S(e.x, e.y); item('deck', ex, ey - 62 * Z, 1.6); drawText(`slide ${1 + Math.floor(k * 40)}/40`, ex, ey - 76 * Z, '#9fe8e0', 6); } f.dur = 7000; break; }
+      case 'done': drawText('+EVIL', px, py - 20 * Z - k * 30 * Z, '#7cf29b', 9); break;
+      case 'seed': item('seed', px, py - 30 * Z - k * 10 * Z, 1); break;
+      case 'sing': case 'laugh': { const e = S.ents.get(f.id); if (e) { const [ex, ey] = W2S(e.x, e.y); for (let i = 0; i < 3; i++) item('note', ex + Math.sin(k * 6 + i * 2) * 14 * Z, ey - 50 * Z - (k * 30 + i * 10) * Z, 0.8); } break; }
+      case 'aura': { ctx.strokeStyle = `rgba(255,230,140,${1 - k})`; ctx.lineWidth = 3 * Z; ctx.beginPath(); ctx.arc(px, py - 10 * Z, k * 5 * TILE * Z, 0, Math.PI * 2); ctx.stroke(); break; }
+      case 'hit': case 'bonk': drawText(f.fx === 'bonk' ? 'BONK' : 'POW', px, py - 40 * Z - k * 10 * Z, '#fff', 9); break;
+      case 'sip': { const e = S.ents.get(f.id); if (e) { const [ex, ey] = W2S(e.x, e.y); item('coffee', ex + 12 * Z, ey - 30 * Z, 0.8); } break; }
+      case 'puff': { const a = Math.max(0, 0.5 - k * 0.5); ctx.fillStyle = `rgba(210,210,215,${a})`; ctx.beginPath(); ctx.arc(px, py - 10 * Z - k * 20 * Z, (8 + k * 10) * Z, 0, Math.PI * 2); ctx.fill(); break; }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ HUD
+let hudT = 0;
+function drawHUD(t) {
+  const me = S.ents.get(S.myEid);
+  if (!me) return;
+  if (t - hudT > 200) {
+    hudT = t;
+    $('#clock').textContent = S.phase === 'lobby' ? 'LOBBY' : fmtClock(S.day);
+    $('#meterfill').style.width = Math.min(100, (S.meter / METER_GOAL) * 100) + '%';
+    $('#phase').textContent = { lobby: 'pre-work. wander around.', briefing: 'BRIEFING', work: S.ws ? 'WORKSHOP' : 'WORKDAY', finale: 'FREE ROCKY BRO', end: 'END OF DAY' }[S.phase] || S.phase;
+    // tasks
+    const tl = $('#tasklist');
+    tl.innerHTML = S.tasks.map((k) => `<div class="task"><span class="c">${escapeHtml(k.client)}:</span> ${escapeHtml(k.text)}<div class="bar"><i style="width:${Math.round(k.p * 100)}%"></i></div></div>`).join('') + (S.phase === 'work' || S.phase === 'finale' ? `<div class="task dish"><span class="c">The Office:</span> Leave a dirty dish in the sink (∞) · pile: ${S.dishes}</div>` : '<div class="task dish">Tasks appear when the workday starts.</div>');
+    // powers
+    const cd = COOLDOWNS[me.cid] || {}; const pw = $('#powers'); const names = CHARS[me.cid].powers || {};
+    pw.innerHTML = ['F', 'G'].filter((k) => cd[k]).map((k) => { const left = S.me && S.me.cd ? S.me.cd[k] || 0 : 0; return `<div class="pw"><b>[${k}] ${names[k] || ''}</b>${left > 0 ? `<div class="cd">${Math.ceil(left)}</div>` : ''}</div>`; }).join('') + `<div class="pw"><b>[Q] WHISPER</b>no sweatpants please</div>`;
+    // prompt
+    let pr = '';
+    if (S.me && S.me.jail) pr = S.me.jail.room === 'fishbowl' ? `IN THE FISHBOWL · ${S.me.jail.left > 0 ? S.me.jail.left + 's' : 'waiting for Suster-Chan'}` : `ONE-ON-ONE · ${S.me.jail.left}s`;
+    else if (S.ws) pr = '';
+    else if (S.me && S.me.prog) pr = `DOING EVIL... ${Math.round(S.me.prog.p * 100)}%  (let go of E to look busy)`;
+    else {
+      const tk = S.tasks.find((k) => Math.hypot(k.x - local.x, k.y - local.y) < 1.35);
+      if (tk) pr = `HOLD E: ${tk.text}`;
+      else if ((S.phase === 'work' || S.phase === 'finale') && STATIONS.some((s) => s.type === 'S' && Math.hypot(s.x - local.x, s.y - local.y) < 1.35)) pr = 'HOLD E: leave a dirty dish';
+      else if (S.rit && RITUAL.some((r) => Math.hypot(r.x - local.x, r.y - local.y) < 1)) pr = 'HOLD E: free Rocky Bro';
+    }
+    $('#prompt').textContent = pr;
+    if (!(S.me && S.me.jail) && !$('#hr').classList.contains('hidden') && !S.hr) $('#hr').classList.add('hidden');
+    if (S.hr && S.me && !S.me.jail) { $('#hr').classList.add('hidden'); S.hr = null; }
+    if (S.hr && S.me && S.me.jail) $('#hrtimer').textContent = S.me.jail.left > 0 ? `${S.me.jail.left}s left` : (S.me.jail.room === 'fishbowl' ? 'waiting for Suster-Chan...' : 'done');
+    // workshop banner
+    const wb = $('#workshop');
+    if (S.ws) {
+      wb.classList.remove('hidden');
+      const st = S.ws.facing ? ['danger', 'SHE IS LOOKING. HANDS OFF E.'] : S.ws.warn ? ['warn', '...she is about to turn around'] : ['safe', 'She is facing the screen. HOLD E (evil under the table)'];
+      wb.innerHTML = `<div class="t">MANDATORY WORKSHOP: ${escapeHtml(S.ws.topic)}</div><div>${S.ws.left}s left. Do evil under the table. Don't get caught.</div><div class="eye ${st[0]}">${st[1]}</div>`;
+    } else wb.classList.add('hidden');
+    drawMinimap();
+  }
+}
+
+const mm = $('#minimap'), mctx = mm.getContext('2d');
+function drawMinimap() {
+  mctx.imageSmoothingEnabled = false;
+  mctx.fillStyle = '#000'; mctx.fillRect(0, 0, mm.width, mm.height);
+  if (img.map) mctx.drawImage(img.map, 0, 0, mm.width, mm.height);
+  const sx = mm.width / MAP_W, sy = mm.height / MAP_H;
+  mctx.fillStyle = 'rgba(0,0,0,.35)'; mctx.fillRect(0, 0, mm.width, mm.height);
+  for (const k of S.tasks) { mctx.fillStyle = '#ffd84a'; mctx.fillRect(k.x * sx - 2, k.y * sy - 2, 5, 5); }
+  if (performance.now() < S.intelUntil) for (const id of S.intelIds) { const e = S.ents.get(id); if (e) { mctx.fillStyle = '#b478ff'; mctx.fillRect(e.x * sx - 3, e.y * sy - 3, 6, 6); } }
+  for (const p of S.roster) if (p.eid && p.eid !== S.myEid) { const e = S.ents.get(p.eid); if (e && e.x !== undefined) { mctx.fillStyle = '#9fe8e0'; mctx.fillRect(e.x * sx - 2, e.y * sy - 2, 4, 4); } }
+  mctx.fillStyle = '#7cf29b'; mctx.fillRect(local.x * sx - 3, local.y * sy - 3, 6, 6);
+  if (S.rit) { mctx.fillStyle = '#ff3cc8'; mctx.fillRect(27 * sx - 3, 8 * sy - 3, 7, 7); }
+}
+
+function resize() {
+  const w = Math.floor(innerWidth * devicePixelRatio), h = Math.floor(innerHeight * devicePixelRatio);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  Z = Math.max(1, Math.round(h / (TILE * 17)));
+}
+
+// ------------------------------------------------------------------ boot
+(async function boot() {
+  voice = new Voice((to, data) => send({ t: 'rtc', to, data }));
+  await loadAll();
+  $('#loading').classList.add('hidden');
+  connect();
+  renderLobby();
+  requestAnimationFrame(frame);
+  setInterval(() => { $('#quote').textContent = '"' + BIBLE[(Math.random() * BIBLE.length) | 0] + '"'; }, 8000);
+})();

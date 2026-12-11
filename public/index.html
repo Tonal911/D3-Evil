@@ -4,21 +4,75 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3D Evil Residency</title>
-<style>
-  html,body{margin:0;height:100%;background:#181820;color:#e8dcc0;font-family:monospace;display:grid;place-items:center;text-align:center}
-  h1{font-size:2.2rem;letter-spacing:.1em} p{opacity:.8}
-</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
-<div>
-  <h1>3D EVIL RESIDENCY</h1>
-  <p>no sweatpants please.</p>
-  <p id="s">connecting…</p>
+<canvas id="game"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div id="clock">9:00am</div>
+    <div id="meterwrap"><div id="meterlabel">EVIL METER</div><div id="meter"><div id="meterfill"></div></div><img id="meterrocky" src="/assets/rocky.png" alt=""></div>
+    <div id="phase"></div>
+  </div>
+  <div id="tasks"><div class="h">EVIL TASKS</div><div id="tasklist"></div></div>
+  <canvas id="minimap" width="160" height="272"></canvas>
+  <div id="toasts"></div>
+  <div id="prompt"></div>
+  <div id="powers"></div>
+  <div id="bottomleft">
+    <button id="micbtn" title="Toggle microphone (V)">MIC OFF</button>
+    <button id="helpbtn" title="Controls (H)">?</button>
+    <input id="chat" maxlength="140" placeholder="Enter to talk (proximity)" autocomplete="off">
+  </div>
+  <div id="workshop" class="hidden"></div>
 </div>
-<script type="module">
-const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?room=main');
-ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'hello') document.getElementById('s').textContent = `deploy works. ${m.online} evil resident(s) online. game loading soon.`; };
-ws.onerror = () => document.getElementById('s').textContent = 'socket error';
-</script>
+
+<!-- HR / one-on-one -->
+<div id="hr" class="hidden">
+  <div class="panel">
+    <img id="hrface" src="/assets/portraits/wgj.png" alt="">
+    <div>
+      <div id="hrtitle">THE FISHBOWL</div>
+      <div id="hrq"></div>
+      <div id="hra"></div>
+      <div id="hrtimer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Lobby -->
+<div id="lobby">
+  <div class="inner">
+    <h1>3D EVIL RESIDENCY</h1>
+    <div class="sub">the upside-down D3. everyone and everything is evil. <i>no sweatpants please.</i></div>
+    <div class="row"><label>your name <input id="name" maxlength="20" placeholder="who are you"></label><span id="online"></span></div>
+    <div id="chargrid"></div>
+    <div class="row"><button id="startbtn">START THE WORKDAY</button><span id="lobbyhint"></span></div>
+    <div id="howto">
+      <b>THE GAME.</b> You work at the office. You are secretly evil. Do evil tasks for the clients (hold <kbd>E</kbd> at the glowing spot) to fill the
+      EVIL METER and FREE ROCKY BRO. While you're doing evil you glow and anyone looking can see it. Let go of <kbd>E</kbd> and you look
+      like you're working. Facilitators (God, White Girl Jesus, La Baddie) patrol with flashlight-eyes. Get spotted, they chase you. Break line of sight,
+      or get to a desk and look busy. Get tagged: one-on-one in THE FISHBOWL with White Girl Jesus until Suster-Chan frees you.
+      Whisper <kbd>Q</kbd> "no sweatpants please" to coworkers: if they whisper it back, they're secretly evil and will cover for you. If not... they might snitch.
+      <br><b>KEYS</b> <kbd>WASD</kbd> move · <kbd>E</kbd> hold for evil · <kbd>F</kbd>/<kbd>G</kbd> powers (mouse aims) · <kbd>Q</kbd> whisper · <kbd>Enter</kbd> talk · <kbd>V</kbd> mic · <kbd>H</kbd> help
+    </div>
+    <div id="quote"></div>
+  </div>
+</div>
+
+<div id="endscreen" class="hidden"><div id="endtext"></div></div>
+<div id="help" class="hidden">
+  <div class="panel">
+    <b>CONTROLS</b><br>
+    WASD / arrows: move<br>E (hold): do evil at a task spot / ritual circle<br>F / G: powers (mouse aims)<br>Q: whisper "no sweatpants please"<br>Enter: proximity chat<br>V: toggle mic (proximity voice)<br>M: music on/off · N: voices (TTS) on/off<br>H: close this<br><br>
+    <b>TIPS</b><br>Sit on a chair and don't move = you look like you're working.<br>Facilitators who just SAW you won't buy it for 2.5s.<br>Dishes are infinite, but a big pile draws attention.<br>Seed Guy drains the meter. Sabotage his tray.<br>Workshops: hold E only while La Baddie faces the screen.
+  </div>
+</div>
+<div id="loading">LOADING THE OFFICE...</div>
+<script type="module" src="/js/main.js"></script>
 </body>
 </html>

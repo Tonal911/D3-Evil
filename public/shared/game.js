@@ -1,0 +1,255 @@
+// Shared rules + data for server (Durable Object) and client.
+import { MAP_W, MAP_H, MAP_ROWS, AREAS, TABLE_LAYOUTS } from './mapdata.js';
+export { MAP_W, MAP_H, MAP_ROWS, AREAS, TABLE_LAYOUTS };
+
+export const TILE = 24;               // final pixels per tile in map.png
+export const TICK_MS = 50;            // server sim step
+export const SNAP_EVERY = 2;          // broadcast every N ticks (10 Hz)
+export const DAY_SECONDS = 720;       // 9:00 -> 17:00
+export const SPEED = 4.2;             // tiles / s
+export const RADIUS = 0.3;            // collision radius (tiles)
+export const LIGHT = 5.2;             // light radius (tiles)
+export const HEAR_VOICE = 9;          // voice fades to 0 at this distance
+export const CHAT_RANGE = 8;
+export const WHISPER_RANGE = 2.6;
+export const CONE_RANGE = 6.5, CONE_HALF = 0.75;   // facilitator vision
+export const WITNESS_RANGE = 4.2;
+export const CATCH_DIST = 0.75;
+export const METER_GOAL = 100;
+
+// ------------------------------------------------------------------ characters
+// role: resident (evil team), facilitator, npc
+export const CHARS = {
+  jackie:   { name: 'Jackie Bleastern Chan', role: 'resident', playable: true, blurb: 'Bleastern European. Goes BLEAST MODE: fire eyes, backflip kick. Can also literally explode.', powers: { F: 'BLEAST KICK', G: 'EXPLODE' } },
+  bolo:     { name: 'BOLO', role: 'resident', playable: true, blurb: 'Man of few words. Depth knows no bounds. BOLO MODE: floats, summons the universe. And he fishes too.', powers: { F: 'FISH ATTACK' } },
+  doc:      { name: 'Doctor Ligma Shygma, Ph.D.', role: 'resident', playable: true, blurb: 'Shy but sigma. Educated: faster evil. DIAGNOSIS reveals which coworkers are secretly evil.', powers: { F: 'DIAGNOSIS' } },
+  papa:     { name: 'Papa', role: 'resident', playable: true, blurb: 'Says nothing. Everyone salutes. Never gets sent to HR... but gets SHADOWED, and saluting draws eyes.', powers: { F: 'SILENT AUTHORITY' } },
+  mama:     { name: 'D3 Mama', role: 'resident', playable: true, blurb: 'Tired. Dumped. Granddaughter twinkle (5% escape). MAMA NEEDS HER BELMONTS: smoke + infinite cigarettes.', powers: { F: 'BELMONTS' } },
+  jeffonica:{ name: 'Jeffonica Joubert', role: 'resident', playable: true, blurb: 'Sings. That is all. Jeffonica Joubeeeert.', powers: { F: 'SING' } },
+  va:       { name: 'VA Du Grupitol', role: 'resident', playable: true, blurb: 'BEWARE. Most evil and devious. Evil counts half, but BRAZEN EVIL: do evil right in front of them.', powers: { F: 'BRAZEN EVIL' } },
+  wiggler:  { name: 'Resident Evil (The Wiggler)', role: 'resident', playable: true, blurb: "She's an older. Bro.", powers: { F: 'BRO' } },
+  rager:    { name: 'Rager Bannie', role: 'resident', playable: true, blurb: 'Probably raging right now. LEMON RAGER: lemon head, fire eyes, headbutt that explodes.', powers: { F: 'LEMON RAGER' } },
+  sniper:   { name: 'Sniper Gonzalez', role: 'resident', playable: true, blurb: 'Snipes. Zalez. Strongest attack in the office. Also: TACO EXPLOSION.', powers: { F: 'SNIPE', G: 'TACO EXPLOSION' } },
+  suster:   { name: 'SUSTER-CHAN', role: 'resident', playable: true, double: true, blurb: 'Facilitator. Double agent. They ignore her. INTEL reveals every facilitator. Frees people from the Fishbowl.', powers: { F: 'INTEL' } },
+  batman:   { name: 'BATMAN', role: 'resident', playable: false, blurb: 'Bat.' },
+  deadwife: { name: 'Dead Wife', role: 'npc', blurb: 'We miss her so much. So graceful.' },
+  potato:   { name: 'Potato', role: 'npc' },
+  god:      { name: 'God', role: 'facilitator' },
+  wgj:      { name: 'White Girl Jesus', role: 'facilitator' },
+  labaddie: { name: 'La Baddie', role: 'facilitator' },
+  coffeegirl: { name: 'Coffee Pot Girl', role: 'npc' },
+  sugarjeff:  { name: 'Sugar Bush Jeff', role: 'npc' },
+  seedguy:    { name: 'Seed Guy', role: 'npc', company: 'Seed Guy' },
+  baldcap:    { name: 'Big Bald Capital', role: 'npc', company: 'Big Bald Capital', client: true },
+  dogmom:     { name: 'Dog Moms Inc.', role: 'npc', company: 'Dog Moms Inc.', client: true },
+  paperbros:  { name: 'Paper Bros', role: 'npc', company: 'Paper Bros', client: true },
+  chickenmag: { name: 'Chicken Magazine', role: 'npc', company: 'Chicken Magazine', client: true },
+  theater1:   { name: 'Theater Kid', role: 'npc', company: 'Theater Kids' },
+  theater2:   { name: 'Theater Kid', role: 'npc', company: 'Theater Kids' },
+  womanold:   { name: 'Womanhood Inc.', role: 'npc', company: 'Womanhood Inc.' },
+  womanyoung: { name: 'Womanhood Inc.', role: 'npc', company: 'Womanhood Inc.' },
+  staffA:     { name: 'Startup Staff', role: 'npc' },
+  staffB:     { name: 'Startup Staff', role: 'npc' },
+  staffC:     { name: 'Startup Staff', role: 'npc' },
+  staffD:     { name: 'Startup Staff', role: 'npc' },
+};
+export const PLAYABLE = Object.keys(CHARS).filter((k) => CHARS[k].playable);
+export const STARTUPS = ['Synergize.ai', 'Pivotly', 'Blockchain Bakery', 'Hustle Hub', 'Vibe Ventures', 'Disruptr', 'Mindful Metrics', 'Kombucha Cloud', 'Dog Moms Inc.', 'Paper Bros', 'Theater Kids', 'Womanhood Inc.', 'Chicken Magazine', 'Big Bald Capital'];
+
+export const COOLDOWNS = { jackie: { F: 22, G: 90 }, bolo: { F: 32 }, doc: { F: 38 }, papa: { F: 45 }, mama: { F: 38 }, jeffonica: { F: 6 }, va: { F: 55 }, wiggler: { F: 3 }, rager: { F: 28 }, sniper: { F: 26, G: 42 }, suster: { F: 40 } };
+export const EVIL_MULT = { va: 0.5, suster: 0.5, doc: 1.25 };
+
+// ------------------------------------------------------------------ lines
+export const LINES = {
+  facilitator: ["Let's make space for each other.", 'You need to be a leader.', 'Have we set norms for this?', "Let's respect our boundaries.", "Remember: we're a horizontal hierarchy.", 'Lead quietly.', "Let's hold space for that.", 'How are we feeling, as a team?', 'Empathy first.', "Let's circle back in the debrief.", 'Team building is a verb.', 'Be a quiet leader.', 'Create boundaries, then respect them.', "I'm noticing a lot of energy in this corner."],
+  spotted: ["Excuse me??", 'I am NOTICING something.', 'Is that... evil?', "That doesn't feel aligned with our norms!", 'HEY. Boundaries!', "We need to talk. Now."],
+  giveup: ['Hm. I must have imagined it.', 'Oh you are WORKING. Love that.', "Okay. I'm making space for that.", 'Carry on, leaders.'],
+  god: ['...', 'I see everything.', 'Let there be deliverables.', 'Who touched my stapler.'],
+  godcatch: ['THOU SHALT NOT.', 'BEHOLD: CONSEQUENCES.', 'WRATH. (with empathy)'],
+  wgj: ['*applause*', 'Love the energy. Not the evil.', "Let's unpack that."],
+  labaddie: ['I own the whole.', 'The whole thing? Mine.', 'Own it. Like I own the whole.'],
+  suster: ['Psst. Coast is clear.', 'I saw nothing. Go.', 'Heads up...'],
+  mama: ['*sigh*', "I'm fine.", 'She took the good pan.', 'Mama needs her Belmonts.', "I'm a granddaughter, actually."],
+  va: ['MWAHAHAHA', 'hehehe...', 'MWAHAHA', 'evil is a lifestyle', 'mwehehe'],
+  wiggler: ['bro', 'bro.', 'bro', 'brooo', 'bro?'],
+  wigglerOlder: ["she's an older"],
+  jeffonica: ['♪ Jeffonica Joubeeeeert ♪', '♪ la la laaa ♪', '♪ Joubert, Joubeeert ♪', '♪ mmm-hmm-hmm ♪'],
+  bolo: ['...', '.', '...hm.'],
+  papa: ['...'],
+  doc: ['Statistically, this is evil.', 'Peer-reviewed.', 'As a doctor...', 'Fascinating.'],
+  rager: ['grr', '...', 'ugh.', 'I AM CALM.'],
+  sniper: ['*adjusts scope*', 'zalez.', 'Snipes.'],
+  jackie: ['hiyah.', '...', 'Bleast.'],
+  batman: ['Bat.'],
+  potato: ['...'],
+  sugarjeff: ["In fact I'm in the sugar bush right now.", 'My name Jeff.'],
+  coffeegirl: ['*slurp*', '♪ (tinny music) ♪', '*refills*', '*slurrrp*'],
+  seedguy: ['Got seeds. Ask no questions.', 'Seeds are a long-term play.', "You didn't see me.", 'Organic. Allegedly.'],
+  womanhood: ["It's plastic, but it's ECO.", 'Plastic is a renewable feeling.', 'Have you tried laminating it?', 'Biodegradable in, like, spirit.'],
+  theater: ['Red leather, yellow leather!', 'Yes, AND.', 'This office is my stage.', "Unique New York!"],
+  client: ['Is this the synergy?', 'Can I get an update on the deck?', 'Love the vibe here.', "Who's the point person?"],
+  staff: ['*typing*', 'circling back...', 'per my last email', 'shipping it', "can you see my screen?"],
+  ally: ['no sweatpants please'],
+  snitch: ["I'm TELLING.", 'HR!!!', 'Um, excuse me, FACILITATOR?'],
+  neutral: ['...what?', 'huh?', 'is that a startup?'],
+  pitch: ['Wait! Can I show you our Figma?', 'Quick! Pitch deck! 40 slides!', "Have you seen our roadmap? It's 9 slides. Just the intro."],
+  deadwife: [
+    'The Wilhelm scream was first recorded for the 1951 film Distant Drums.',
+    "Jaws' mechanical shark was nicknamed Bruce, after Spielberg's lawyer.",
+    "The blood in Psycho's shower scene was Bosco chocolate syrup.",
+    "The THX sound system is named partly after George Lucas's first feature, THX 1138.",
+    'A best boy is the chief assistant to the gaffer or the key grip.',
+    'Foley artists are named after Jack Foley, who started at Universal in the silent era.',
+    'Standard 35mm film has four perforations per frame.',
+    "The term B-roll comes from A/B roll editing on film.",
+    "A clapperboard is also called a slate.",
+    'The Jazz Singer (1927) was a part-talkie. Most of it is silent.',
+    'Kodak announced the end of Kodachrome in 2009.',
+    'CinemaScope squeezed the image horizontally by a factor of two.',
+    'Moth bless. May moth be with you.',
+  ],
+};
+export const BIBLE = ['DONT TALK TO ME BEFORE IVE HAD MY IDEATION', 'IM A RAINDROP IN A DROP OF RAIN', '"Ok, we can slap them" - Lily', 'Moth bless. May moth be with you.', 'She will be missed very moth.', 'RIZZLER BUSKER RIZZLING OUT', 'PROM: SAVE THE DATE: JULY 25', 'Twerk Race 3D', 'Awesome Rocky birth: our child Rocky Bro, born from Resident Evil.', 'We tried to repress and suppress each other, but we should\'ve reclaimed each other.', 'Mama needs her Belmonts.', 'no sweatpants please'];
+
+export const WORKSHOPS = ['Making Space 101', 'Setting Norms & Respecting Them', 'Creating Boundaries (Together)', 'Quiet Leadership Intensive', 'Thriving in a Horizontal Hierarchy', 'Empathy Mapping: Advanced', 'Team Building is a Verb', 'Holding Space for Holding Space'];
+
+// one-on-one questions: [question, [answers...], correctIndex]
+export const HR_QUESTIONS = [
+  ['How are you making space for others today?', ['By leaving.', 'I hold space intentionally, as a quiet leader.', 'What space?'], 1],
+  ['We saw you near the printer. Feelings?', ['I was setting a boundary with the printer.', 'It started it.', 'No sweatpants please.'], 0],
+  ['What norm did you break?', ['All of them, bro.', 'I am co-creating new norms.', 'Norms are a social construct.'], 1],
+  ['Describe your leadership style.', ['Evil.', 'Horizontal. Very horizontal.', 'I lead from behind (a desk).'], 1],
+  ['How can we support you?', ['Give me the stapler.', 'Through radical empathy and a team-building offsite.', 'Unlock this room.'], 1],
+  ['Rate your alignment from 1 to 10.', ['Chaotic evil.', 'I prefer not to quantify my journey.', '3'], 1],
+  ['Why is there a dish pile?', ['The sink is a shared space and I respect it.', 'Rocky Bro told me to.', 'What dish pile.'], 0],
+  ['Can you name one of our values?', ['Empathy, boundaries, and making space.', 'Synergy?', 'Evil.'], 0],
+  ['How do you feel about feedback?', ['I welcome it as a gift.', 'I fear it.', 'I give it. Anonymously. In the sink.'], 0],
+  ['Are you wearing sweatpants?', ['No sweatpants please.', 'Define sweatpants.', 'Absolutely not, I respect the dress code.'], 2],
+];
+
+// ------------------------------------------------------------------ tasks
+// station types: d desk computer, R printer, C coffee, S sink, M microwave, F fridge, H whiteboard,
+// V screen, G God's desk, e seed tray, w water cooler, B shelf
+export const TASKS = [
+  { id: 'print400', client: 'Paper Bros', text: 'Print 400 blank pages for Paper Bros', st: 'R', dur: 6, gain: 4 },
+  { id: 'paperlogo', client: 'Paper Bros', text: "Swap Paper Bros' logo for Rocky Bro", st: 'd', dur: 7, gain: 5 },
+  { id: 'dogcam', client: 'Dog Moms Inc.', text: "Rename Dog Moms' office dog cam to 'cat cam'", st: 'd', dur: 6, gain: 4 },
+  { id: 'treats', client: 'Dog Moms Inc.', text: 'Hide the dog treats in the fridge', st: 'F', dur: 5, gain: 3 },
+  { id: 'evilslide', client: 'Big Bald Capital', text: "Add a slide: 'Why We Should Fund Evil'", st: 'V', dur: 8, gain: 6 },
+  { id: 'wire', client: 'Big Bald Capital', text: "Wire Big Bald Capital's seed round to Rocky Bro", st: 'd', dur: 8, gain: 6 },
+  { id: 'improv', client: 'Theater Kids', text: "Book every room for 'Improv Warmup'", st: 'H', dur: 6, gain: 4 },
+  { id: 'scripts', client: 'Theater Kids', text: 'Hide the Theater Kids scripts in the microwave', st: 'M', dur: 5, gain: 3 },
+  { id: 'bubblewrap', client: 'Womanhood Inc.', text: "Swap Womanhood Inc.'s compost for bubble wrap", st: 'S', dur: 5, gain: 3 },
+  { id: 'laminate', client: 'Womanhood Inc.', text: 'Laminate the recycling (they will love it)', st: 'R', dur: 6, gain: 4 },
+  { id: 'chickencover', client: 'Chicken Magazine', text: "Change the cover story to 'Is The Chicken Evil?'", st: 'd', dur: 7, gain: 5 },
+  { id: 'glasses', client: 'Chicken Magazine', text: "Hide the editor's glasses on the shelf", st: 'B', dur: 5, gain: 3 },
+  { id: 'seedsabotage', client: 'Seed Guy', text: "Out-evil Seed Guy: sabotage his grow tray", st: 'e', dur: 6, gain: 6, special: 'seed' },
+  { id: 'norm', client: 'The Office', text: "Write a new norm on a whiteboard: 'NO SWEATPANTS PLEASE'", st: 'H', dur: 5, gain: 4 },
+  { id: 'stapler', client: 'God', text: "Steal God's stapler", st: 'G', dur: 8, gain: 10 },
+  { id: 'fish', client: 'The Office', text: 'Microwave fish (smell will draw attention)', st: 'M', dur: 4, gain: 3, noisy: true },
+  { id: 'decaf', client: 'The Office', text: 'Secretly make the coffee decaf', st: 'C', dur: 5, gain: 4 },
+  { id: 'cooler', client: 'The Office', text: 'Put one (1) goldfish in the water cooler', st: 'w', dur: 5, gain: 4 },
+  { id: 'meetingrec', client: 'Pivotly', text: 'Schedule a 4:59pm meeting titled "quick sync"', st: 'd', dur: 6, gain: 4 },
+  { id: 'replyall', client: 'Synergize.ai', text: 'Reply-all to the whole building', st: 'd', dur: 5, gain: 4 },
+];
+export const DISH = { id: 'dish', client: 'The Office', text: 'Leave a dirty dish in the sink (infinite)', st: 'S', dur: 1.6, gain: 1, infinite: true };
+
+// ------------------------------------------------------------------ map helpers
+export const SOLID = new Set('#WLdKSCMFPBRGHVTewo '.split(''));
+export const BLOCKS_SIGHT = new Set(['#', 'W', ' ']);
+export function tileAt(x, y) {
+  if (y < 0 || y >= MAP_H || x < 0 || x >= MAP_W) return ' ';
+  return MAP_ROWS[y][x];
+}
+export function makeGrid(layoutIdx = 0) {
+  // solid grid incl. briefing-room tables for the active layout
+  const g = new Uint8Array(MAP_W * MAP_H);
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) g[y * MAP_W + x] = SOLID.has(MAP_ROWS[y][x]) ? 1 : 0;
+  for (const [tx, ty, w, h] of TABLE_LAYOUTS[layoutIdx].tables) for (let y = ty; y < ty + h; y++) for (let x = tx; x < tx + w; x++) g[y * MAP_W + x] = 1;
+  return g;
+}
+export function solidAt(grid, x, y) {
+  if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return true;
+  return grid[(y | 0) * MAP_W + (x | 0)] === 1;
+}
+export function blocked(grid, x, y, r = RADIUS) {
+  return solidAt(grid, x - r, y - r) || solidAt(grid, x + r, y - r) || solidAt(grid, x - r, y + r) || solidAt(grid, x + r, y + r);
+}
+export function moveWithCollision(grid, e, dx, dy) {
+  let nx = e.x + dx;
+  if (!blocked(grid, nx, e.y)) e.x = nx;
+  let ny = e.y + dy;
+  if (!blocked(grid, e.x, ny)) e.y = ny;
+}
+// line of sight: walls block, smoke clouds optional
+export function los(x0, y0, x1, y1, smokes) {
+  const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy);
+  const n = Math.ceil(d * 4);
+  for (let i = 1; i < n; i++) {
+    const t = i / n, x = x0 + dx * t, y = y0 + dy * t;
+    if (BLOCKS_SIGHT.has(tileAt(x | 0, y | 0))) return false;
+    if (smokes) for (const s of smokes) if ((x - s.x) ** 2 + (y - s.y) ** 2 < s.r * s.r) return false;
+  }
+  return true;
+}
+export function inArea(a, x, y) { const r = AREAS[a]; return x >= r[0] && x <= r[2] + 1 && y >= r[1] && y <= r[3] + 1; }
+
+// A* on the walkable grid (4-dir + diagonals), returns list of tile centers
+export function astar(grid, sx, sy, tx, ty, maxNodes = 4000) {
+  sx |= 0; sy |= 0; tx |= 0; ty |= 0;
+  if (solidAt(grid, tx, ty)) return null;
+  const W = MAP_W, key = (x, y) => y * W + x;
+  const open = [[0, sx, sy]], g = new Map([[key(sx, sy), 0]]), came = new Map();
+  let n = 0;
+  const h = (x, y) => Math.hypot(tx - x, ty - y);
+  while (open.length && n++ < maxNodes) {
+    let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
+    const [, x, y] = open.splice(bi, 1)[0];
+    if (x === tx && y === ty) {
+      const path = []; let k = key(x, y);
+      while (k !== key(sx, sy)) { path.push({ x: (k % W) + 0.5, y: Math.floor(k / W) + 0.5 }); k = came.get(k); }
+      return path.reverse();
+    }
+    for (const [ddx, ddy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const nx = x + ddx, ny = y + ddy;
+      if (solidAt(grid, nx, ny)) continue;
+      if (ddx && ddy && (solidAt(grid, x + ddx, y) || solidAt(grid, x, y + ddy))) continue;
+      const ng = g.get(key(x, y)) + (ddx && ddy ? 1.414 : 1);
+      const k = key(nx, ny);
+      if (!g.has(k) || ng < g.get(k)) { g.set(k, ng); came.set(k, key(x, y)); open.push([ng + h(nx, ny), nx, ny]); }
+    }
+  }
+  return null;
+}
+
+// stations: every interactable tile + where to stand
+export function findStations() {
+  const out = [];
+  const walk = (x, y) => !SOLID.has(tileAt(x, y));
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+    const c = MAP_ROWS[y][x];
+    if (!'dRCSMFHVGewB'.includes(c)) continue;
+    let spot = null;
+    for (const [dx, dy] of [[0, 1], [0, -1], [-1, 0], [1, 0]]) if (walk(x + dx, y + dy)) { spot = { x: x + dx + 0.5, y: y + dy + 0.5 }; break; }
+    if (spot) out.push({ type: c, tx: x, ty: y, x: x + 0.5, y: y + 0.5, sx: spot.x, sy: spot.y });
+  }
+  return out;
+}
+export function chairs() {
+  const out = [];
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (MAP_ROWS[y][x] === 'h') out.push({ x: x + 0.5, y: y + 0.5 });
+  return out;
+}
+export function fmtClock(t) {
+  const mins = Math.min(480, Math.floor((t / DAY_SECONDS) * 480));
+  const h = 9 + Math.floor(mins / 60), m = mins % 60;
+  const hh = ((h - 1) % 12) + 1;
+  return `${hh}:${String(m).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`;
+}
+export const DIRS = { down: 0, left: 1, right: 2, up: 3 };
+export function dirFrom(dx, dy, cur = 0) {
+  if (Math.abs(dx) < 1e-3 && Math.abs(dy) < 1e-3) return cur;
+  if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 1 : 2;
+  return dy < 0 ? 3 : 0;
+}
+export const DIR_VEC = [[0, 1], [-1, 0], [1, 0], [0, -1]];
