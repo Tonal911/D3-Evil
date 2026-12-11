@@ -475,8 +475,8 @@ export class GameRoom extends DurableObject {
         break;
       }
       case 'jackie': {
-        e.powerUntil = this.now + 0.8; this.say(e, 'BLEAAAAAST', 'shout');
-        this.pending.push({ at: this.now + 0.6, fn: () => {
+        e.powerUntil = this.now + 2.6; this.say(e, 'BLEAAAAAST', 'shout');
+        this.pending.push({ at: this.now + 2.2, fn: () => {
           this.ev({ k: 'fx', fx: 'boom', x: e.x, y: e.y, big: 1 }); this.stunAround(e, 3.2, 5);
           let n = 0; for (const st of this.stations) if (dist(st, e) < 3 && 'dRCMVwH'.includes(st.type) && !this.isBroken(st)) { this.breakStation(st); n++; }
           const g = n * 1.2 * GAIN.task * 4 * this.D.gain; this.meter += g; this.stat(e, 'evil', g);

@@ -126,7 +126,12 @@ function onEvent(ev) {
       if (ev.phase === 'finale') { sfx.alert(); shake(10); }
       break;
     case 'workshop': if (ev.on) sfx.workshop(); break;
-    case 'special': { const n = CHARS[ev.cid] ? CHARS[ev.cid].name : ''; toast(`${n}: ${ev.name}!`, 'big'); sfx.alert(); shake(6); break; }
+    case 'special': {
+      const n = CHARS[ev.cid] ? CHARS[ev.cid].name : ''; toast(`${n}: ${ev.name}!`, 'big'); sfx.alert(); shake(6);
+      if (ev.cid === 'jackie') { S.fx.push({ fx: 'bleastboom', id: ev.id, t0: performance.now(), dur: 650 }); sfx.boom(); shake(12); }
+      if (ev.cid === 'papa') S.screenFx = { kind: 'papa', until: performance.now() + 8000 };
+      break;
+    }
     case 'bolo': sfx.boom(); shake(14); break;
     case 'stress': sfx.alert(); break;
     case 'nod': sfx.alert(); toast('"...right?" NOD! (SPACE)', 'big'); break;
@@ -154,6 +159,7 @@ function addFx(ev) {
   switch (ev.fx) {
     case 'boom': sfx.boom(); shake(ev.big ? 16 : 8); break;
     case 'kick': sfx.kick(); shake(5); break;
+    case 'flip': S.fx.push({ fx: 'bleastboom', id: ev.id, t0: performance.now(), dur: 500 }); sfx.boom(); break;
     case 'lightning': sfx.lightning(); shake(12); break;
     case 'applause': sfx.clap(); shake(6); break;
     case 'laser': sfx.shot(); break;
@@ -581,6 +587,7 @@ function frame(t) {
   syncWorkshopNotes();
   if (minigameOpen() && me) { let near = false; for (const e of S.ents.values()) if (CHARS[e.cid]?.role === 'facilitator' && !(e.fl & 32) && Math.hypot(e.x - local.x, e.y - local.y) < 6 && los(e.x, e.y, local.x, local.y)) near = true; setDanger(near && !S.ws); }
   drawBolo(t);
+  drawScreenFx(t);
   // proximity voice volumes + tension
   if (me && local.active) {
     const vol = {};
@@ -679,12 +686,51 @@ function drawFx(t) {
       case 'deck': { const e = S.ents.get(f.id); if (e && k < 0.95) { const [ex, ey] = W2S(e.x, e.y); item('deck', ex, ey - 62 * Z, 1.6); drawText(`slide ${1 + Math.floor(k * 40)}/40`, ex, ey - 76 * Z, '#9fe8e0', 6); } f.dur = 7000; break; }
       case 'done': drawText('+EVIL', px, py - 20 * Z - k * 30 * Z, '#7cf29b', 9); break;
       case 'seed': item('seed', px, py - 30 * Z - k * 10 * Z, 1); break;
+      case 'bleastboom': {
+        const e = S.ents.get(f.id); if (!e || e.x === undefined) break;
+        const [ex, ey] = W2S(e.x, e.y - 0.6); const P = 2 * Z;
+        for (let i = 0; i < 28; i++) {               // chunky pixel blast: rings of fire squares flying out
+          const a = i * 2.39996, r = (8 + k * 46 + (i % 5) * 4) * Z;
+          ctx.fillStyle = ['#fff6c0', '#ffd84a', '#ff8c14', '#ff4020', '#7a2a10'][Math.min(4, Math.floor(k * 4 + (i % 3) * 0.6))];
+          const sz = Math.max(P, (5 - k * 4) * Z);
+          ctx.fillRect(Math.round(ex + Math.cos(a) * r - sz / 2), Math.round(ey + Math.sin(a) * r * 0.8 - sz / 2), sz, sz);
+        }
+        if (k < 0.35) { ctx.fillStyle = `rgba(255,250,210,${0.9 - k * 2.5})`; ctx.beginPath(); ctx.arc(ex, ey, (18 + k * 60) * Z, 0, 7); ctx.fill(); }
+        break;
+      }
       case 'tinny': { const e = S.ents.get(f.id); if (e) { const [ex, ey] = W2S(e.x, e.y); item('note', ex + 10 * Z + Math.sin(k * 8) * 4 * Z, ey - 46 * Z - k * 16 * Z, 0.5); } break; }
       case 'sing': case 'laugh': { const e = S.ents.get(f.id); if (e) { const [ex, ey] = W2S(e.x, e.y); for (let i = 0; i < 3; i++) item('note', ex + Math.sin(k * 6 + i * 2) * 14 * Z, ey - 50 * Z - (k * 30 + i * 10) * Z, 0.8); } break; }
       case 'aura': { ctx.strokeStyle = `rgba(255,230,140,${1 - k})`; ctx.lineWidth = 3 * Z; ctx.beginPath(); ctx.arc(px, py - 10 * Z, k * 5 * TILE * Z, 0, Math.PI * 2); ctx.stroke(); break; }
       case 'hit': case 'bonk': drawText(f.fx === 'bonk' ? 'BONK' : 'POW', px, py - 40 * Z - k * 10 * Z, '#fff', 9); break;
       case 'sip': { const e = S.ents.get(f.id); if (e) { const [ex, ey] = W2S(e.x, e.y); item('coffee', ex + 12 * Z, ey - 30 * Z, 0.8); } break; }
       case 'puff': { const a = Math.max(0, 0.5 - k * 0.5); ctx.fillStyle = `rgba(210,210,215,${a})`; ctx.beginPath(); ctx.arc(px, py - 10 * Z - k * 20 * Z, (8 + k * 10) * Z, 0, Math.PI * 2); ctx.fill(); break; }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ whole-screen alerts
+function vignette(rgb, a, width = 0.55) {
+  const g = ctx.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * width * 0.6, cv.width / 2, cv.height / 2, cv.height * 0.85);
+  g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, `rgba(${rgb},${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+}
+function drawScreenFx(t) {
+  const now = performance.now();
+  if (S.screenFx && S.screenFx.kind === 'papa' && now < S.screenFx.until) {      // ALL-HANDS SALUTE: golden halo, everyone notices
+    vignette('255,214,70', 0.7 + Math.sin(t / 200) * 0.1);
+    ctx.font = `${Math.round(cv.height / 22)}px 'Press Start 2P', monospace`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff1a8'; ctx.strokeStyle = '#3a2a00'; ctx.lineWidth = 6;
+    ctx.strokeText('*EVERYONE SALUTES*', cv.width / 2, cv.height * 0.14); ctx.fillText('*EVERYONE SALUTES*', cv.width / 2, cv.height * 0.14);
+  }
+  if (S.phase === 'finale') {                                                      // GOD MODE: red alert, flashing ~1/s
+    const on = (Math.floor(now / 500) % 2) === 0;
+    ctx.fillStyle = `rgba(255,0,30,${on ? 0.16 : 0.04})`; ctx.fillRect(0, 0, cv.width, cv.height);
+    vignette('255,0,30', on ? 0.85 : 0.45);
+    if (on) { ctx.font = `${Math.round(cv.height / 26)}px 'Press Start 2P', monospace`; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd0d0'; ctx.strokeStyle = '#300'; ctx.lineWidth = 6; ctx.strokeText('RED ALERT: GOD MODE', cv.width / 2, cv.height * 0.14); ctx.fillText('RED ALERT: GOD MODE', cv.width / 2, cv.height * 0.14); }
+  } else {
+    const L = stressLevel(S.stress || 0);                                          // CODE RED / MAX STRESS: red outline
+    if (L >= 3 && (S.phase === 'work')) {
+      const w = (L >= 4 ? 14 + Math.sin(t / 120) * 6 : 8) * devicePixelRatio;
+      ctx.strokeStyle = `rgba(255,30,50,${L >= 4 ? 0.85 : 0.6})`; ctx.lineWidth = w; ctx.strokeRect(w / 2, w / 2, cv.width - w, cv.height - w);
+      if (L >= 4) vignette('255,30,50', 0.3);
     }
   }
 }
