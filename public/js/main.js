@@ -124,7 +124,7 @@ function onEvent(ev) {
       }
       else $('#endscreen').classList.add('hidden');
       if (ev.phase === 'lobby') { S.tasks = []; S.reveal.clear(); }
-      if (ev.phase === 'finale') { sfx.alert(); shake(10); }
+      if (ev.phase === 'finale') { sfx.alert(); shake(10); S.godReveal = performance.now() + 4000; }
       break;
     case 'workshop': if (ev.on) sfx.workshop(); break;
     case 'special': {
@@ -404,7 +404,13 @@ function visible(x, y) {
   const d = Math.hypot(x - local.x, y - local.y);
   return d < lightRadius() && los(local.x, local.y, x, y);
 }
-function fogOn() { return local.active && (S.phase === 'work' || S.phase === 'finale') && !(S.bolo > 0); }
+function fogOn() {
+  const now = performance.now();
+  if (S.bolo > 0) return false;                                                    // BOLO: everyone sees everything
+  if (S.screenFx && S.screenFx.kind === 'papa' && now < S.screenFx.until) return false;   // Papa's salute: same
+  if (S.godReveal && now < S.godReveal) return false;                              // God Mode kicks in: a few seconds of full sight
+  return local.active && (S.phase === 'work' || S.phase === 'finale');
+}
 function lightRadius() {
   const me = S.ents.get(S.myEid);
   let r = LIGHT; if (me && me.cid === 'bolo' && !local.moving && (me.anim === 0 || me.anim === 2)) r += 3; // universe sense
@@ -592,12 +598,13 @@ function frame(t) {
     if (performance.now() < S.intelUntil) for (const id of S.intelIds) { const e = S.ents.get(id); if (e) { const [px, py] = W2S(e.x, e.y); ctx.strokeStyle = '#b478ff'; ctx.lineWidth = 2 * Z; ctx.strokeRect(px - 10 * Z, py - 46 * Z, 20 * Z, 46 * Z); drawText(CHARS[e.cid].name, px, py - 50 * Z, '#b478ff', 6); } }
   }
   // task markers (on top of fog so you can navigate)
-  const pulse = 0.55 + Math.sin(t / 180) * 0.45;
+  const pulse = 0.8 + Math.sin(t / 180) * 0.2;
   for (const tk of S.tasks) {
     const broken = isBrokenAt(tk.x, tk.y);
     const col = broken ? `rgba(255,120,60,${pulse})` : `rgba(255,216,74,${pulse})`;
     const T = TILE * Z, [mx, my] = W2S(Math.floor(tk.x), Math.floor(tk.y)), [cx, cy] = W2S(Math.floor(tk.sx), Math.floor(tk.sy));
-    ctx.save(); ctx.lineWidth = 2 * Z; ctx.strokeStyle = col; ctx.shadowColor = '#ffd84a'; ctx.shadowBlur = 8 * Z;
+    ctx.save(); ctx.lineWidth = 5 * Z; ctx.strokeStyle = 'rgba(20,16,30,.8)'; ctx.strokeRect(mx + Z, my - 6 * Z, T - 2 * Z, T + 4 * Z);
+    ctx.lineWidth = 3 * Z; ctx.strokeStyle = col; ctx.shadowColor = '#ffd84a'; ctx.shadowBlur = 10 * Z;
     ctx.strokeRect(mx + Z, my - 6 * Z, T - 2 * Z, T + 4 * Z);                     // the machine
     ctx.setLineDash([4 * Z, 3 * Z]); ctx.strokeRect(cx + 2 * Z, cy + 2 * Z, T - 4 * Z, T - 4 * Z);   // where to stand
     ctx.restore();

@@ -179,6 +179,7 @@ export class GameRoom extends DurableObject {
     if (m.cmd === 'tp' && me) this.teleport(me, +m.x, +m.y);
     if (m.cmd === 'cat') this.releaseCaterpillar();
     if (m.cmd === 'charge' && me) me.charge = 100;
+    if (m.cmd === 'wd') { this.week.day = +m.v; this.sendRoster(); }
     if (m.cmd === 'stress') { this.stress = +m.v; this.lastStressL = stressLevel(this.stress); }
     if (m.cmd === 'loseweek') { this.week.day = WEEK_DAYS; this.endDay(false, true); }
     if (m.cmd === 'friday') { this.week.day = WEEK_DAYS; this.day = DAY_SECONDS * FLAP_AT - 3; }
