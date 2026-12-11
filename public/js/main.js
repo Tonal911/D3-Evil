@@ -22,7 +22,7 @@ async function loadAll() {
   meta = await (await fetch('/assets/chars_meta.json')).json();
   const jobs = [load('map', '/assets/map.png'), load('rocky', '/assets/rocky.png'), load('cat', '/assets/caterpillar.png'), load('catboss', '/assets/caterpillar_boss.png'), load('bat', '/assets/batman_tiny.png'), load('items', '/assets/items.png')];
   for (const cid of Object.keys(meta)) {
-    jobs.push(load('c_' + cid, `/assets/chars/${cid}.png`), load('p_' + cid, `/assets/portraits/${cid}.png`));
+    jobs.push(load('c_' + cid, `/assets/chars/${cid}.png`), load('p_' + cid, `/assets/portraits/${cid}.png`), load('n_' + cid, `/assets/chars16/${cid}.png`), load('np_' + cid, `/assets/chars16/${cid}_power.png`));
     if (meta[cid].power) jobs.push(load('cp_' + cid, `/assets/chars/${cid}_power.png`));
   }
   await Promise.all(jobs);
@@ -410,20 +410,43 @@ function drawChar(e, t) {
   }
   if (fl & 2048) { ctx.strokeStyle = 'rgba(220,40,40,.8)'; ctx.lineWidth = Z; ctx.strokeRect(sx - 14 * Z, sy - 52 * Z, 28 * Z, 54 * Z); }
   if (fl & 2 && !(fl & 1)) { const g = ctx.createRadialGradient(sx, sy - 22 * Z, 2, sx, sy - 22 * Z, 26 * Z); g.addColorStop(0, 'rgba(255,60,140,.45)'); g.addColorStop(1, 'rgba(255,60,140,0)'); ctx.fillStyle = g; ctx.fillRect(sx - 26 * Z, sy - 50 * Z, 52 * Z, 52 * Z); }
-  let sheet = img['c_' + cid];
+  // facilitators radiate; God glows blinding white wherever she goes
+  if (cid === 'god' || cid === 'wgj' || cid === 'labaddie') {
+    const big = cid === 'god', pulse = 0.85 + Math.sin(t / 260 + e.id) * 0.15;
+    const r = (big ? 46 : 26) * Z * pulse, col = big ? '255,255,240' : cid === 'wgj' ? '255,236,170' : '255,170,220';
+    const g = ctx.createRadialGradient(sx, sy - 16 * Z, 2, sx, sy - 16 * Z, r);
+    g.addColorStop(0, `rgba(${col},${big ? 0.75 : 0.4})`); g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g; ctx.fillRect(sx - r, sy - 16 * Z - r, r * 2, r * 2);
+    if (big) for (let i = 0; i < 8; i++) { const a = t / 900 + i * Math.PI / 4; ctx.strokeStyle = `rgba(255,255,230,${0.25 * pulse})`; ctx.lineWidth = 2 * Z; ctx.beginPath(); ctx.moveTo(sx + Math.cos(a) * 12 * Z, sy - 16 * Z + Math.sin(a) * 12 * Z); ctx.lineTo(sx + Math.cos(a) * 40 * Z, sy - 16 * Z + Math.sin(a) * 40 * Z); ctx.stroke(); }
+    else for (let i = 0; i < 3; i++) { const a = t / 500 + i * 2.1; ctx.fillStyle = `rgba(${col},.9)`; ctx.fillRect(sx + Math.cos(a) * 11 * Z, sy - 30 * Z + Math.sin(a * 1.4) * 4 * Z, 2 * Z, 2 * Z); }
+  }
+  const SC = Math.max(2, Math.round(Z * 1.5));   // new 16x32 sprites draw a bit bigger than the map's pixels (Pokemon proportions)
+  const n16 = img['n_' + cid], np16 = img['np_' + cid];
   const rageTwitch = cid === 'rager' && ((t + e.id * 777) % 5300) < 45; // 2-3 frames: blink and you miss it
-  if ((fl & 1 || rageTwitch) && img['cp_' + cid]) sheet = img['cp_' + cid];
-  if (!sheet) return;
-  let col = 0;
-  switch (e.anim) { case 1: col = 1 + (Math.floor(t / 120 + e.id) % 4); break; case 2: col = Math.floor(t / 260 + e.id) % 3 === 0 ? 0 : 5; break; case 3: col = 6; break; case 4: col = 7; break; default: col = 0; }
-  if ((fl & 1) && cid === 'bolo') col = 7;
-  const row = e.dir || 0;
   ctx.save();
   const flip = S.fx.find((f) => f.fx === 'flip' && f.id === e.id && t - f.t0 < 450);
   if (flip) { const k = (t - flip.t0) / 450; ctx.translate(sx, sy - 26 * Z - Math.sin(k * Math.PI) * 26 * Z); ctx.rotate(-k * Math.PI * 2); ctx.translate(-sx, -(sy - 26 * Z)); }
   if (fl & 4) { ctx.translate(sx, sy); ctx.rotate(Math.sin(t / 80) * 0.12); ctx.translate(-sx, -sy); }
-  if (cid === 'deadwife') ctx.globalAlpha = 0.82;
-  ctx.drawImage(sheet, col * FW, row * FH, FW, FH, sx - (FW * Z) / 2, sy - FH * Z + 2 * Z, FW * Z, FH * Z);
+  if (cid === 'deadwife') ctx.globalAlpha = 0.85;
+  if (n16) {
+    if ((fl & 1 || rageTwitch) && np16) {            // transformed: 4-frame 40x40 loop
+      const fr = Math.floor(t / 140) % 4;
+      ctx.drawImage(np16, fr * 40, 0, 40, 40, sx - 20 * SC, sy - 38 * SC, 40 * SC, 40 * SC);
+    } else {
+      let col = 0;
+      switch (e.anim) { case 1: col = 1 + (Math.floor(t / 150 + e.id) % 4); break; case 2: col = Math.floor(t / 260 + e.id) % 3 === 0 ? 0 : 5; break; case 3: col = 6; break; case 4: col = 7; break; default: col = 0; }
+      if (cid === 'deadwife' && col === 0) col = 1 + (Math.floor(t / 220 + e.id) % 4);  // always floating
+      ctx.drawImage(n16, col * 16, (e.dir || 0) * 32, 16, 32, sx - 8 * SC, sy - 31 * SC, 16 * SC, 32 * SC);
+    }
+  } else {
+    let sheet = img['c_' + cid];
+    if ((fl & 1 || rageTwitch) && img['cp_' + cid]) sheet = img['cp_' + cid];
+    if (sheet) {
+      let col = 0;
+      switch (e.anim) { case 1: col = 1 + (Math.floor(t / 120 + e.id) % 4); break; case 2: col = Math.floor(t / 260 + e.id) % 3 === 0 ? 0 : 5; break; case 3: col = 6; break; case 4: col = 7; break; default: col = 0; }
+      ctx.drawImage(sheet, col * FW, (e.dir || 0) * FH, FW, FH, sx - (FW * Z) / 2, sy - FH * Z + 2 * Z, FW * Z, FH * Z);
+    }
+  }
   ctx.restore();
   if (fl & 4) for (let i = 0; i < 3; i++) { const a = t / 200 + (i * Math.PI * 2) / 3; drawText('*', sx + Math.cos(a) * 10 * Z, sy - 54 * Z + Math.sin(a) * 3 * Z, '#ffd84a', 8); }
   if (fl & 256) drawText('!', sx, sy - 58 * Z, '#ff4040', 14);
