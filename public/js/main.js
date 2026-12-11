@@ -48,6 +48,7 @@ function connect() {
 }
 function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 window.__send = send; // debugging hook (debug cmds only work in rooms named dev*)
+window.__S = S; // debugging hook
 
 function onMsg(m) {
   switch (m.t) {
@@ -210,6 +211,7 @@ function aimAngle() {
 }
 function usePower(k) {
   const me = S.ents.get(S.myEid); if (!me) return;
+  if (k === 'G') { if (SPECIALS[me.cid]) send({ t: 'power', k, ax: aimAngle() }); return; }
   const cd = COOLDOWNS[me.cid]; if (!cd || !cd[k]) return;
   send({ t: 'power', k, ax: aimAngle() });
 }
@@ -743,7 +745,7 @@ function drawBolo(t) {
   const g = ctx.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.25, cv.width / 2, cv.height / 2, cv.height * 0.8);
   g.addColorStop(0, 'rgba(60,140,255,0)'); g.addColorStop(1, `rgba(90,170,255,${0.75 + Math.sin(t / 80) * 0.15})`);
   ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
-  const sz = Math.min(cv.width / 3.2, cv.height / 2.2) * (1 + Math.sin(t / 140) * 0.03);
+  const sz = Math.min(cv.width / 5.2, cv.height / 2.6) * (1 + Math.sin(t / 140) * 0.03);
   ctx.font = `${Math.round(sz)}px 'Press Start 2P', monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.lineWidth = Math.max(6, sz / 14); ctx.strokeStyle = '#0b1640'; ctx.strokeText('BOLO', cv.width / 2, cv.height / 2);
   ctx.fillStyle = '#dff1ff'; ctx.fillText('BOLO', cv.width / 2, cv.height / 2);

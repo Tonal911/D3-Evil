@@ -935,7 +935,7 @@ export class GameRoom extends DurableObject {
 
   startFinale() {
     this.phase = 'finale'; this.meter = METER_GOAL;
-    this.toast('EVIL METER FULL. FREE ROCKY BRO! Hold E on the 3 glowing circles by the cage. God is in GOD MODE.', 'big');
+    this.toast('EVIL METER FULL. FREE ROCKY BRO! Press E on the 3 glowing circles by the cage. God is in GOD MODE.', 'big');
     this.ev({ k: 'phase', phase: 'finale' });
     if (!this.caterpillar) this.releaseCaterpillar();
     Object.assign(this.caterpillar, { boss: true, x: 24.5, y: 10.5, path: null, t: 0 });

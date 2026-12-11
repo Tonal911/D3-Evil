@@ -189,8 +189,8 @@ export const MINIGAMES = {
 };
 export const TASK_POOL = Object.keys(MINIGAMES).filter((k) => !['dish', 'ritual', 'notes'].includes(k));
 // server task defs (AI coworkers still 'hold' for dur seconds; humans play the minigame)
-export const TASKS = TASK_POOL.map((id) => ({ id, mg: id, client: MINIGAMES[id].client, text: `${MINIGAMES[id].client}: ${MINIGAMES[id].title}`, st: MINIGAMES[id].st, dur: MINIGAMES[id].min * 2, gain: MINIGAMES[id].gain, special: MINIGAMES[id].client === 'Seed Guy' ? 'seed' : undefined }));
-export const DISH = { id: 'dish', mg: 'dish', client: 'The Office', text: 'Leave a dirty dish in the sink (infinite)', st: 'S', dur: 1.6, gain: 1, infinite: true };
+export const TASKS = TASK_POOL.map((id) => ({ id, mg: id, client: MINIGAMES[id].client, text: MINIGAMES[id].title, st: MINIGAMES[id].st, dur: MINIGAMES[id].min * 2, gain: MINIGAMES[id].gain, special: MINIGAMES[id].client === 'Seed Guy' ? 'seed' : undefined }));
+export const DISH = { id: 'dish', mg: 'dish', client: 'The Office', text: 'Leave a dirty dish in the sink', st: 'S', dur: 1.6, gain: 1, infinite: true };
 export const CHARGE = { task: 34, dish: 6, ally: 10, escape: 15 };
 export const SPECIALS = {
   jackie: 'BLEAST', bolo: 'BOLO', doc: "DOCTOR'S NOTE", papa: 'ALL-HANDS SALUTE', mama: 'CHAIN SMOKE', jeffonica: 'POWER BALLAD',
