@@ -60,3 +60,18 @@ input { font-family: 'VT323', monospace; font-size: 20px; background: #f4ecd8; c
 #help { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 9; background: #0008; }
 #help .panel { background: #1c1828; border: 3px solid #f4ecd8; padding: 16px 22px; font-size: 20px; line-height: 1.2; max-width: 600px; }
 #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-family: 'Press Start 2P'; font-size: 16px; background: #141220; z-index: 20; }
+
+#weekinfo { margin: 12px 0 4px; font-size: 20px; } #weekinfo span { padding: 1px 6px; border: 2px solid #3a3450; margin-right: 2px; } #weekinfo span.past { background: #3a3450; color: #9a94b0; } #weekinfo span.now { background: #f45f8c; border-color: #f4ecd8; color: #fff; }
+#resetweek { background: #3a3450; }
+#endtext small { font-size: 14px; }
+
+#diff { margin: 6px 0; font-size: 20px; } #diff .db { background: #3a3450; padding: 6px 10px; } #diff .db.on { background: #ffd84a; color: #1c1828; } #diff span { color: #9fe8e0; margin-left: 8px; }
+#flap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #000b; z-index: 7; }
+#flap .deck { width: min(1000px, 94vw); max-height: 88vh; overflow: auto; background: #fbf6ea; color: #1c1828; border: 6px solid #1c1828; box-shadow: 10px 10px 0 #f45f8c; padding: 22px 28px; }
+#flap h2 { font-family: 'Press Start 2P'; font-size: 22px; color: #c2185b; margin: 0 0 14px; } #flap .big { font-family: 'Press Start 2P'; font-size: 20px; margin: 12px 0; }
+#flap p, #flap li { font-size: 24px; line-height: 1.1; } #flap .lessons li { margin: 10px 0; font-size: 28px; }
+#flap table { border-collapse: collapse; width: 100%; font-size: 20px; } #flap td, #flap th { border-bottom: 2px solid #1c182833; padding: 3px 6px; text-align: center; } #flap td:first-child { text-align: left; }
+#flap td img { width: 32px; height: 32px; image-rendering: pixelated; vertical-align: middle; } #flap .awards { font-size: 20px; color: #6a1b9a; }
+#flap .bars { display: flex; gap: 24px; align-items: flex-end; height: 260px; margin: 10px 0; } #flap .bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+#flap .bar i { width: 60px; background: linear-gradient(#f45f8c, #8a2be2); border: 3px solid #1c1828; } #flap .bar span { font-family: 'Press Start 2P'; font-size: 11px; margin-top: 6px; }
+#flap .pg { text-align: right; font-family: 'Press Start 2P'; font-size: 9px; color: #888; margin-top: 10px; }

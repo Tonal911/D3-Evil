@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   MAP_W, MAP_H, AREAS, TABLE_LAYOUTS, TICK_MS, SNAP_EVERY, DAY_SECONDS, SPEED, CONE_RANGE, CONE_HALF, WITNESS_RANGE,
   CATCH_DIST, METER_GOAL, CHARS, PLAYABLE, COOLDOWNS, EVIL_MULT, LINES, TASKS, DISH, HR_QUESTIONS, WORKSHOPS, STARTUPS,
-  CHAT_RANGE, WHISPER_RANGE, MAP_ROWS, makeGrid, moveWithCollision, blocked, los, astar, findStations, chairs, dirFrom, DIR_VEC, inArea, solidAt,
+  CHAT_RANGE, WHISPER_RANGE, MAP_ROWS, WEEK_DAYS, DAY_LONG, GAIN, DIFFICULTY, FLAP_AT, FLAP_LESSONS, makeGrid, moveWithCollision, blocked, los, astar, findStations, chairs, dirFrom, DIR_VEC, inArea, solidAt,
 } from '../public/shared/game.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -20,8 +20,18 @@ export class GameRoom extends DurableObject {
     super(ctx, env);
     this.clients = new Map();   // cid -> {ws, name, eid, lastIn}
     this.timer = null;
-    this.reset(true);
+    this.week = this.newWeek();
+    ctx.blockConcurrencyWhile(async () => {
+      const w = await ctx.storage.get('week');
+      if (w) this.week = Object.assign(this.newWeek(), w);
+      this.reset(true);
+    });
   }
+
+  newWeek(diff) { return { day: 1, meter: 0, dishes: 0, log: [], diff: diff || (this.week && this.week.diff) || 'medium', stats: {} }; }
+  get D() { return DIFFICULTY[this.week.diff] || DIFFICULTY.medium; }
+  stat(e, k, v = 1) { if (e.kind !== 'res') return; const s = (this.week.stats[e.cid] ||= { tasks: 0, evil: 0, dishes: 0, fishbowl: 0, spotted: 0, powers: 0, whispers: 0, workSec: 0, evilSec: 0 }); s[k] = Math.round(((s[k] || 0) + v) * 100) / 100; }
+  saveWeek() { this.ctx.storage.put('week', this.week).catch(() => {}); }
 
   // ---------------------------------------------------------------- lifecycle
   reset(first = false) {
@@ -30,10 +40,10 @@ export class GameRoom extends DurableObject {
     this.stations = findStations();
     this.chairs = chairs().filter((c) => !solidAt(this.grid, c.x, c.y));
     this.phase = 'lobby'; this.phaseUntil = 0;
-    this.day = 0; this.meter = 0; this.dishes = 0; this.tasks = []; this.taskSeq = 0;
+    this.day = 0; this.meter = this.week ? this.week.meter : 0; this.dishes = this.week ? this.week.dishes : 0; this.dayStartMeter = this.meter; this.caughtToday = 0; this.tasks = []; this.taskSeq = 0;
     this.smokes = []; this.projectiles = []; this.pending = []; this.events = [];
     this.ritual = [0, 0, 0]; this.strikes = []; this.cageOpen = false; this.result = null;
-    this.workshop = null; this.nextWorkshop = rnd(140, 220); this.workshopsLeft = 2;
+    this.flap = null; this.workshop = null; this.nextWorkshop = rnd(100, 180); this.workshopsLeft = 2;
     this.nextOneOnOne = rnd(90, 130); this.nextDishCheck = 20; this.seedSabotagedUntil = 0;
     this.now = 0; this.tick = 0; this.tasksDirty = true; this.caterpillar = null;
     if (first || !this.ents) this.spawnAll();
@@ -108,7 +118,7 @@ export class GameRoom extends DurableObject {
   sendRoster() {
     const players = [];
     for (const [cid, c] of this.clients) players.push({ cid, name: c.name, eid: c.eid, char: c.eid ? this.ents.get(c.eid)?.cid : null });
-    this.broadcast({ t: 'roster', players, phase: this.phase });
+    this.broadcast({ t: 'roster', players, phase: this.phase, week: { day: this.week.day, meter: Math.round(this.phase === 'lobby' ? this.week.meter : this.meter), log: this.week.log, diff: this.week.diff } });
   }
 
   // ---------------------------------------------------------------- messages
@@ -126,6 +136,8 @@ export class GameRoom extends DurableObject {
       }
       case 'unpick': if (me) { me.ctrl = 'ai'; me.owner = null; c.eid = null; this.sendRoster(); } break;
       case 'start': if (this.phase === 'lobby') this.startDay(); break;
+      case 'resetweek': this.resetWeek(); break;
+      case 'difficulty': if (this.phase === 'lobby' && DIFFICULTY[m.v]) { this.week.diff = m.v; this.saveWeek(); this.toast(`Difficulty: ${DIFFICULTY[m.v].label} (${DIFFICULTY[m.v].blurb})`); this.sendRoster(); } break;
       case 'in': if (me && me.ctrl === 'human') this.onInput(me, m); break;
       case 'power': if (me) this.usePower(me, m.k, m.ax, m.ay); break;
       case 'whisper': if (me) this.whisper(me); break;
@@ -147,7 +159,7 @@ export class GameRoom extends DurableObject {
     e.hold = !!m.hold; e.aim = typeof m.aim === 'number' ? m.aim : null;
   }
 
-  isLocked(e) { return this.now < e.stunUntil || !!e.jail || e.hidden || (this.workshop && e.kind === 'res' && !e.jail); }
+  isLocked(e) { return this.now < e.stunUntil || !!e.jail || e.hidden || ((this.workshop || this.flap) && e.kind === 'res' && !e.jail); }
 
   debug(me, m) {
     if (m.cmd === 'meter') this.meter = +m.v;
@@ -157,6 +169,8 @@ export class GameRoom extends DurableObject {
     if (m.cmd === 'workshop') this.startWorkshop();
     if (m.cmd === 'tp' && me) this.teleport(me, +m.x, +m.y);
     if (m.cmd === 'cat') this.releaseCaterpillar();
+    if (m.cmd === 'friday') { this.week.day = WEEK_DAYS; this.day = DAY_SECONDS * FLAP_AT - 3; }
+    if (m.cmd === 'stats') for (const e of this.ents.values()) if (e.kind === 'res') { this.stat(e, 'tasks', (Math.random() * 9) | 0); this.stat(e, 'evil', Math.random() * 8); this.stat(e, 'fishbowl', (Math.random() * 4) | 0); this.stat(e, 'dishes', (Math.random() * 6) | 0); this.stat(e, 'workSec', (Math.random() * 300) | 0); this.stat(e, 'spotted', (Math.random() * 5) | 0); }
   }
 
   // ---------------------------------------------------------------- phases
@@ -168,7 +182,7 @@ export class GameRoom extends DurableObject {
     for (const e of this.ents.values()) if (e.kind === 'res') { const s = spots.shift(); this.teleport(e, s.x, s.y); e.dir = 3; }
     const front = [{ x: 4.5, y: 44.5 }, { x: 6.5, y: 44.5 }, { x: 8.5, y: 44.5 }, { x: 10.5, y: 44.5 }, { x: 12.5, y: 44.5 }];
     for (const cid of ['baldcap', 'dogmom', 'paperbros', 'chickenmag', 'labaddie']) { const e = [...this.ents.values()].find((x) => x.cid === cid); const s = front.shift(); this.teleport(e, s.x, s.y); e.dir = 0; e.ai = { s: 'hold', t: this.now + 10 }; }
-    this.toast('BRIEFING: Today\'s clients are here. Pretend to care. Do evil. Free Rocky Bro.', 'big');
+    this.toast(`${DAY_LONG[this.week.day - 1].toUpperCase()} (day ${this.week.day}/${WEEK_DAYS}) BRIEFING. Evil meter at ${Math.floor(this.meter)}%. ${this.week.day === WEEK_DAYS ? 'FRIDAY. LAST CHANCE TO FREE ROCKY BRO.' : 'Pretend to care. Do evil. Free Rocky Bro.'}`, 'big');
     this.ev({ k: 'phase', phase: 'briefing', layout: this.layout });
     this.sendRoster();
   }
@@ -199,17 +213,19 @@ export class GameRoom extends DurableObject {
   }
 
   update(dt) {
-    if (this.phase === 'briefing' && this.now > this.phaseUntil) { this.phase = 'work'; this.ev({ k: 'phase', phase: 'work' }); this.toast('9:00am. Look busy.', 'big'); this.sendRoster(); }
+    if (this.phase === 'briefing' && this.now > this.phaseUntil) { this.phase = 'work'; this.ev({ k: 'phase', phase: 'work' }); this.toast(`${DAY_LONG[this.week.day - 1]}, 9:00am. Look busy.`, 'big'); this.sendRoster(); }
     if (this.phase === 'work' || this.phase === 'finale') {
       this.day += dt;
+      if (this.week.day >= WEEK_DAYS && this.day >= DAY_SECONDS * FLAP_AT && !this.flap && !this.result) this.startFlap();
       if (this.day >= DAY_SECONDS && !this.result) this.endDay(false);
     }
     if (this.phase === 'end' && this.now > this.phaseUntil) { this.reset(); this.ev({ k: 'phase', phase: 'lobby', layout: this.layout }); this.sendRoster(); }
     // scheduled things
     for (let i = this.pending.length - 1; i >= 0; i--) if (this.now >= this.pending[i].at) { const p = this.pending.splice(i, 1)[0]; try { p.fn(); } catch (err) { console.log(err && err.stack); } }
     this.smokes = this.smokes.filter((s) => s.until > this.now);
-    if (this.phase === 'work') this.events_work(dt);
+    if (this.phase === 'work' && !this.flap) this.events_work(dt);
     if (this.workshop) this.updateWorkshop(dt);
+    if (this.flap) this.updateFlap();
     for (const e of this.ents.values()) this.updateEntity(e, dt);
     this.updateProjectiles(dt);
     if (this.tick % 2 === 0 && (this.phase === 'work' || this.phase === 'finale')) this.detect();
@@ -244,8 +260,9 @@ export class GameRoom extends DurableObject {
       if (e.hold) evil = this.doTask(e, dt) || evil;
       if (this.now < e.evilUntil) evil = true;
     }
-    if (this.workshop && e.kind === 'res' && !e.jail && e.hold) { evil = true; this.meter += dt * (e.ctrl === 'ai' ? 0.04 : 0.15) * (EVIL_MULT[e.cid] || 1); }
+    if (this.workshop && e.kind === 'res' && !e.jail && e.hold) { evil = true; { const g = dt * (e.ctrl === 'ai' ? GAIN.workshopAI : GAIN.workshop) * (EVIL_MULT[e.cid] || 1) * this.D.gain; this.meter += g; this.stat(e, 'evil', g); } }
     e.mode = evil ? 'evil' : 'work';
+    if (this.phase === 'work' && e.kind === 'res' && this.tick % 20 === 0) { if (evil) this.stat(e, 'evilSec'); else if (e.seated) this.stat(e, 'workSec'); }
     if (!evil) e.prog = null;
     if (e.ctrl === 'ai' && !stunned && !e.jail) this.ai(e, dt);
     // anim
@@ -255,7 +272,7 @@ export class GameRoom extends DurableObject {
   }
 
   doTask(e, dt) {
-    const mult = (EVIL_MULT[e.cid] || 1) * (e.ctrl === 'ai' ? 0.3 : 1) * (this.docBuff(e) ? 1.5 : 1);
+    const mult = (EVIL_MULT[e.cid] || 1) * (e.ctrl === 'ai' ? GAIN.aiMult : 1) * (this.docBuff(e) ? 1.5 : 1);
     if (this.phase === 'finale') {
       for (let i = 0; i < 3; i++) if (this.ritual[i] < 8 && Math.hypot(e.x - RITUAL[i].x, e.y - RITUAL[i].y) < 1.0) {
         this.ritual[i] = Math.min(8, this.ritual[i] + dt * mult); e.prog = { n: -1 - i, p: this.ritual[i] / 8 };
@@ -271,7 +288,7 @@ export class GameRoom extends DurableObject {
       // dishes: any sink
       for (const s of this.stations) if (s.type === 'S' && Math.hypot(e.x - s.x, e.y - s.y) < 1.35) {
         e.dishProg = (e.dishProg || 0) + dt * mult; e.prog = { n: 0, p: e.dishProg / DISH.dur };
-        if (e.dishProg >= DISH.dur) { e.dishProg = 0; this.dishes++; this.meter += DISH.gain * (e.ctrl === 'ai' ? 0.25 : 0.5); this.ev({ k: 'dish', n: this.dishes }); if (this.dishes % 5 === 0) this.toast(`The dish pile is ${this.dishes} dishes tall.`); }
+        if (e.dishProg >= DISH.dur) { e.dishProg = 0; this.dishes++; { const g = DISH.gain * (e.ctrl === 'ai' ? GAIN.dishAI : GAIN.dish) * this.D.gain; this.meter += g; this.stat(e, 'evil', g); this.stat(e, 'dishes'); } this.ev({ k: 'dish', n: this.dishes }); if (this.dishes % 5 === 0) this.toast(`The dish pile is ${this.dishes} dishes tall.`); }
         return true;
       }
       return false;
@@ -283,9 +300,9 @@ export class GameRoom extends DurableObject {
 
   completeTask(e, t) {
     this.tasks = this.tasks.filter((x) => x !== t); this.tasksDirty = true;
-    const gain = Math.round(t.def.gain * 0.5 * (EVIL_MULT[e.cid] && EVIL_MULT[e.cid] < 1 ? EVIL_MULT[e.cid] : 1) * 10) / 10;
-    this.meter += gain;
-    this.toast(`${CHARS[e.cid].name}: ${t.def.text} ✔ (+${gain})`, 'task');
+    const gain = Math.round(t.def.gain * GAIN.task * (EVIL_MULT[e.cid] && EVIL_MULT[e.cid] < 1 ? EVIL_MULT[e.cid] : 1) * (e.ctrl === 'ai' ? 0.6 : 1) * this.D.gain * 100) / 100;
+    this.meter += gain; this.stat(e, 'evil', gain); this.stat(e, 'tasks');
+    this.toast(`${CHARS[e.cid].name}: ${t.def.text} ✔ (+${gain.toFixed(1)}%)`, 'task');
     this.ev({ k: 'fx', fx: 'done', x: t.st.x, y: t.st.y });
     if (t.def.special === 'seed') { this.seedSabotagedUntil = this.now + 75; const sg = this.byCid('seedguy'); if (sg) { this.say(sg, 'MY SEEDS!!'); sg.stunUntil = this.now + 6; } }
     if (t.def.noisy) { const f = this.nearestFac(t.st); if (f) { this.investigate(f, t.st); this.say(f, 'Is someone microwaving FISH?'); } }
@@ -326,7 +343,7 @@ export class GameRoom extends DurableObject {
     for (const f of this.ents.values()) {
       if (f.kind !== 'fac' || this.now < f.stunUntil || f.ai.s === 'hr' || f.ai.s === 'pitch') continue;
       for (const r of residents) {
-        const d = dist(f, r); if (d > CONE_RANGE) continue;
+        const d = dist(f, r); if (d > this.D.cone) continue;
         let ang = Math.atan2(r.y - f.y, r.x - f.x) - f.fa; ang = Math.atan2(Math.sin(ang), Math.cos(ang));
         if (Math.abs(ang) > CONE_HALF && d > 1.4) continue;
         if (!los(f.x, f.y, r.x, r.y, this.smokes)) continue;
@@ -350,6 +367,7 @@ export class GameRoom extends DurableObject {
     const fresh = f.ai.s !== 'chase' || f.ai.target !== r.id;
     f.ai = { s: 'chase', target: r.id, seenAt: this.now, last: { x: r.x, y: r.y }, repath: 0 };
     r.lastSpotted = this.now;
+    if (fresh) this.stat(r, 'spotted');
     if (fresh) { this.say(f, f.cid === 'god' ? pick(LINES.godcatch) : pick(LINES.spotted), 'shout'); this.ev({ k: 'alert', id: f.id, target: r.id }); }
   }
 
@@ -383,7 +401,7 @@ export class GameRoom extends DurableObject {
     const qs = [...HR_QUESTIONS].sort(() => Math.random() - 0.5).slice(0, room === 'fishbowl' ? 3 : 2);
     r.jail = { room, until: this.now + secs, start: this.now, q: qs, qi: 0, freedBySuster: room !== 'fishbowl' };
     if (room === 'fishbowl') {
-      this.meter = Math.max(0, this.meter - 3);
+      this.meter = Math.max(0, this.meter - GAIN.caughtPenalty); this.caughtToday++; this.stat(r, 'fishbowl');
       this.toast(`${CHARS[r.cid].name} got pulled into THE FISHBOWL for a one-on-one with White Girl Jesus.`, 'warn');
       const w = this.byCid('wgj'); if (w) { w.ai = { s: 'hr', path: null }; }
       const s = this.byCid('suster'); if (s && s.owner) this.send(s.owner, { t: 'toast', text: `${CHARS[r.cid].name} is in the Fishbowl. Go free them (Q).`, kind: 'warn' });
@@ -421,7 +439,7 @@ export class GameRoom extends DurableObject {
     if (e.jail || e.hidden || this.now < e.stunUntil) return;
     const cdDef = COOLDOWNS[e.cid]; if (!cdDef || !cdDef[k]) return;
     if (this.now < (e.cd[k] || 0)) return;
-    e.cd[k] = this.now + cdDef[k];
+    e.cd[k] = this.now + cdDef[k]; this.stat(e, 'powers');
     const [vx, vy] = (typeof ax === 'number') ? [Math.cos(ax), Math.sin(ax)] : DIR_VEC[e.dir];
     const aim = Math.atan2(vy, vx);
     const noisy = (p, r = 10) => { const f = this.nearestFac(p); if (f && dist(f, p) < r) this.investigate(f, p); };
@@ -526,6 +544,7 @@ export class GameRoom extends DurableObject {
 
   // ---------------------------------------------------------------- social
   whisper(e) {
+    this.stat(e, 'whispers');
     this.say(e, 'no sweatpants please', 'whisper', WHISPER_RANGE + 2);
     if (e.cid === 'suster') for (const o of this.ents.values()) if (o.jail && o.jail.room === 'fishbowl' && dist(o, e) < 3.6) { this.release(o, 'Suster-Chan got you out.'); this.say(e, 'Go. Go go go.'); }
     let near = null, nd = 1.9;
@@ -548,10 +567,11 @@ export class GameRoom extends DurableObject {
 
   // ---------------------------------------------------------------- workshops / one-on-ones
   startWorkshop() {
-    this.workshopsLeft--; this.nextWorkshop = this.day + rnd(150, 230);
+    this.workshopsLeft--; this.nextWorkshop = this.day + rnd(130, 190);
     const topic = pick(WORKSHOPS);
     this.toast(`MANDATORY WORKSHOP in 5s: "${topic}". Drop everything.`, 'big');
     this.pending.push({ at: this.now + 5, fn: () => {
+      if (this.flap || this.phase !== 'work') return;
       const spots = this.briefingSpots();
       for (const e of this.ents.values()) if (e.kind === 'res' && !e.jail && !e.hidden) { const s = spots.shift(); this.teleport(e, s.x, s.y); e.dir = 3; e.hold = false; }
       const host = this.byCid('labaddie'); this.teleport(host, 8.5, 44.6); host.dir = 3; host.fa = -Math.PI / 2;
@@ -578,6 +598,38 @@ export class GameRoom extends DurableObject {
       for (const id of w.caught) { const e = this.ents.get(id); if (e && !e.jail) { if (e.cid === 'papa') continue; this.jail(e, 25, 'fishbowl'); } }
       host.ai = { s: 'idle', t: 0 };
     }
+  }
+
+  startFlap() {
+    if (this.workshop) { this.workshop = null; this.ev({ k: 'workshop', on: false }); }
+    this.toast("FRIDAY, 4:00PM. Everyone to the briefing room. We're FLAPPING.", 'big');
+    const spots = this.briefingSpots();
+    for (const e of this.ents.values()) if (e.kind === 'res') { if (e.jail) e.jail = null; if (e.hidden) e.hidden = false; const s = spots.shift(); this.teleport(e, s.x, s.y); e.dir = 3; e.hold = false; }
+    const front = [{ x: 6.5, y: 44.6 }, { x: 8.5, y: 44.6 }, { x: 10.5, y: 44.6 }];
+    ['labaddie', 'wgj', 'god'].forEach((cid, i) => { const f = this.byCid(cid); this.teleport(f, front[i].x, front[i].y); f.dir = 0; f.fa = Math.PI / 2; f.ai = { s: 'hold', t: this.now + 9999 }; f.powerUntil = 0; });
+    if (this.caterpillar) this.caterpillar.stunUntil = this.now + 9999;
+    const st = this.week.stats; const names = {};
+    for (const c of this.clients.values()) if (c.eid) { const e = this.ents.get(c.eid); if (e) names[e.cid] = c.name; }
+    const rows = Object.entries(st).map(([cid, v]) => ({ cid, name: CHARS[cid].name, player: names[cid] || null, ...v }));
+    const top = (k) => rows.slice().sort((a, b) => (b[k] || 0) - (a[k] || 0))[0];
+    this.flap = { until: this.now + 48, step: 0, next: this.now + 3 };
+    this.ev({ k: 'flap', on: true, data: {
+      meter: Math.round(this.meter * 10) / 10, log: this.week.log, diff: this.week.diff, rows,
+      openTasks: this.tasks.map((t) => t.def.text), dishes: this.dishes,
+      mvp: top('evil'), fishiest: top('fishbowl'), dishChamp: top('dishes'), worker: top('workSec'), spotted: top('spotted'),
+      lessons: [...FLAP_LESSONS].sort(() => Math.random() - 0.5).slice(0, 3),
+    } });
+    this.sendRoster();
+  }
+
+  updateFlap() {
+    const f = this.flap; const host = this.byCid('labaddie'); const wgj = this.byCid('wgj'); const god = this.byCid('god');
+    if (this.now > f.next) {
+      f.next = this.now + 8; f.step++;
+      const lines = [[host, "Okay team. We're flapping."], [wgj, 'F is for Failures. Let\'s hold space for them.'], [host, 'L is for Lessons. So many lessons.'], [wgj, 'A is for Acknowledgements. *applause*'], [god, 'P is for Progress. ...Such as it is.'], [host, 'Thank you for flapping with us. Have a restful weekend.']];
+      const l = lines[f.step - 1]; if (l && l[0]) this.say(l[0], l[1], 'shout');
+    }
+    if (this.now > f.until) { this.flap = null; this.ev({ k: 'flap', on: false }); this.endDay(false, true); }
   }
 
   randomOneOnOne() {
@@ -656,12 +708,36 @@ export class GameRoom extends DurableObject {
     }
   }
 
-  endDay(win) {
-    this.result = win ? 'win' : 'lose'; this.phase = 'end'; this.phaseUntil = this.now + 16;
-    if (win) { this.cageOpen = true; this.toast('ROCKY BRO IS FREE. Perfect calm. Perfect peace. Perfect evil.', 'big'); }
-    else this.toast('5:00pm. Everyone goes home. Rocky Bro stays in the cage. Tomorrow, we try again.', 'big');
-    this.ev({ k: 'phase', phase: 'end', win });
+  endDay(win, afterFlap = false) {
+    if (this.result) return;
+    this.result = win ? 'win' : 'lose'; this.phase = 'end'; this.phaseUntil = this.now + 18;
+    const gained = Math.round((this.meter - this.dayStartMeter) * 10) / 10;
+    const dayName = DAY_LONG[this.week.day - 1];
+    let kind;
+    if (win) {
+      kind = 'win'; this.cageOpen = true;
+      this.toast(`ROCKY BRO IS FREE (on ${dayName}). Perfect calm. Perfect peace. Perfect evil.`, 'big');
+      this.week.log.push({ day: this.week.day, gained, caught: this.caughtToday, won: true });
+      this.week = this.newWeek();
+    } else if (this.week.day >= WEEK_DAYS || afterFlap) {
+      kind = 'weeklost';
+      this.toast('Friday, 5:00pm. The week is over. Rocky Bro stays in the cage. New week on Monday.', 'big');
+      this.week = this.newWeek();
+    } else {
+      kind = 'dayover';
+      this.toast(`${dayName}, 5:00pm. Everyone goes home. +${gained}% evil today. See you ${DAY_LONG[this.week.day]}.`, 'big');
+      this.week.log.push({ day: this.week.day, gained, caught: this.caughtToday });
+      this.week.day++; this.week.meter = this.meter; this.week.dishes = Math.floor(this.dishes * 0.6); // the night cleaner does a little
+    }
+    this.saveWeek();
+    this.ev({ k: 'phase', phase: 'end', win, kind, gained, caught: this.caughtToday, day: dayName, meter: Math.round(this.meter), next: kind === 'dayover' ? DAY_LONG[this.week.day - 1] : null });
     this.sendRoster();
+  }
+
+  resetWeek() {
+    if (this.phase !== 'lobby') return;
+    this.week = this.newWeek(this.week.diff); this.saveWeek(); this.reset();
+    this.toast('New week. Monday. The meter is empty. Rocky Bro waits.', 'big'); this.sendRoster();
   }
 
   // ---------------------------------------------------------------- AI
@@ -726,7 +802,7 @@ export class GameRoom extends DurableObject {
       if (see && r.seated && r.mode === 'work' && this.now - (r.lastSpotted || 0) > 2.5) { this.say(e, pick(LINES.giveup)); e.ai = { s: 'idle', t: this.now + 2 }; return; }
       if (this.now - a.seenAt > 3) { this.say(e, 'Hm. Where did they go?'); e.ai = { s: 'investigate', to: a.last, path: null, t: this.now + 6 }; return; }
       if (this.now > (a.repath || 0)) { this.goto(e, see ? r : a.last); a.repath = this.now + 0.45; }
-      this.walkPath(e, sp * 1.08, dt);
+      this.walkPath(e, sp * this.D.chase, dt);
       if (dist(e, r) < CATCH_DIST) this.catch_(e, r);
       this.allyTricks(e, r);
       return;
@@ -767,7 +843,7 @@ export class GameRoom extends DurableObject {
   aiRes(e, dt) {
     const a = e.ai;
     if (this.phase === 'lobby' || this.phase === 'end' || this.phase === 'briefing') { e.hold = false; return this.aiWander(e, dt, 0.5); }
-    if (this.workshop) return;
+    if (this.workshop || this.flap) { e.hold = false; e.moving = false; return; }
     // AI Suster-Chan: the one who frees people from the Fishbowl
     if (e.cid === 'suster') {
       const jailed = [...this.ents.values()].find((o) => o.jail && o.jail.room === 'fishbowl' && this.now >= o.jail.until);
@@ -883,7 +959,7 @@ export class GameRoom extends DurableObject {
       if (this.now < this.seedSabotagedUntil) { if (Math.random() < dt / 8) this.say(e, pick(['my seeds...', 'who DID this', '*sulks*'])); return this.aiWander(e, dt, 0.4); }
       if (a.s === 'seed') {
         e.moving = false;
-        if (this.phase === 'work') this.meter = Math.max(0, this.meter - dt * 0.035);
+        if (this.phase === 'work') this.meter = Math.max(0, this.meter - dt * GAIN.seedDrain);
         if (this.now > a.t) e.ai = { s: 'idle', t: 0 };
         return;
       }
@@ -944,7 +1020,7 @@ export class GameRoom extends DurableObject {
       ents.push([e.id, e.cid, Math.round(e.x * 100), Math.round(e.y * 100), e.dir, e.anim, fl, Math.round((e.fa || 0) * 100), e.fp]);
     }
     const snap = {
-      t: 's', ph: this.phase, day: Math.round(this.day), m: Math.round(this.meter * 10) / 10, dishes: this.dishes, ents,
+      t: 's', ph: this.phase, day: Math.round(this.day), wd: this.week.day, cr: this.D.cone, fl: this.flap ? 1 : 0, m: Math.round(this.meter * 10) / 10, dishes: this.dishes, ents,
       sm: this.smokes.map((s) => [Math.round(s.x * 10), Math.round(s.y * 10), s.r]), pr: this.projectiles.map((p) => [p.kind, Math.round(p.x * 100), Math.round(p.y * 100)]),
       cat: this.caterpillar ? [Math.round(this.caterpillar.x * 100), Math.round(this.caterpillar.y * 100), this.caterpillar.dir || 0, this.caterpillar.boss ? 1 : 0, this.now < this.caterpillar.stunUntil ? 1 : 0] : null,
       rit: this.phase === 'finale' ? this.ritual.map((r) => Math.round(r * 10) / 10) : null, cage: this.cageOpen ? 1 : 0,

@@ -1,7 +1,7 @@
 // 3D Evil Residency — client.
 import {
   TILE, MAP_W, MAP_H, MAP_ROWS, TABLE_LAYOUTS, CHARS, PLAYABLE, COOLDOWNS, SPEED, LIGHT, CONE_RANGE, CONE_HALF, HEAR_VOICE, WHISPER_RANGE,
-  BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations,
+  BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, WEEK_DAYS, DAY_NAMES, DAY_LONG, DIFFICULTY, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations,
 } from '../shared/game.js';
 import { initAudio, sfx, speak, setTension, toggleMusic, toggleTTS } from './audio.js';
 import { Voice } from './voice.js';
@@ -52,7 +52,7 @@ function onMsg(m) {
   switch (m.t) {
     case 'welcome': S.cid = m.cid; voice.myCid = m.cid; setLayout(m.layout); break;
     case 'roster': {
-      S.roster = m.players; S.phase = m.phase;
+      S.roster = m.players; S.phase = m.phase; if (m.week) S.week = m.week;
       const mine = m.players.find((p) => p.cid === S.cid); S.myEid = mine ? mine.eid : null;
       if (!S.myEid) local.active = false;
       renderLobby(); $('#online').textContent = `${m.players.length} online`;
@@ -77,7 +77,7 @@ function onSnap(m) {
   S.snaps.push({ t: now, ents: m.ents }); if (S.snaps.length > 6) S.snaps.shift();
   if (m.ph !== S.phase) { S.phase = m.ph; }
   if (m.lay !== undefined && m.lay !== S.layout) setLayout(m.lay);
-  S.meter = m.m; S.day = m.day; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
+  S.meter = m.m; S.day = m.day; S.wd = m.wd || 1; S.cr = m.cr || CONE_RANGE; S.flapOn = m.fl; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
   if (m.tasks) S.tasks = m.tasks;
   S.me = m.me || null;
   for (const e of m.ents) {
@@ -110,12 +110,19 @@ function onEvent(ev) {
     case 'dish': if (near(20.5, 23.5, 10)) sfx.dish(); break;
     case 'phase':
       if (ev.layout !== undefined) setLayout(ev.layout);
-      if (ev.phase === 'end') { $('#endscreen').classList.remove('hidden'); $('#endtext').innerHTML = ev.win ? 'ROCKY BRO IS FREE.<br><br>perfect calm. perfect peace. perfect evil.<br><br>no sweatpants please.' : '5:00PM.<br><br>everyone goes home.<br>rocky bro stays in the cage.<br><br>tomorrow, we ideate again.'; ev.win ? sfx.win() : sfx.lose(); }
+      if (ev.phase === 'end') {
+        $('#endscreen').classList.remove('hidden');
+        const txt = ev.kind === 'win' ? `ROCKY BRO IS FREE.<br><small>(on ${ev.day})</small><br><br>perfect calm. perfect peace. perfect evil.<br><br>no sweatpants please.`
+          : ev.kind === 'weeklost' ? `FRIDAY, 5:00PM.<br><br>the week is over.<br>rocky bro stays in the cage.<br><br>new week starts monday.`
+          : `${ev.day.toUpperCase()}, 5:00PM.<br><br>+${ev.gained}% evil today · ${ev.caught} fishbowl trips<br>evil meter: ${ev.meter}%<br><br>see you ${ev.next}.`;
+        $('#endtext').innerHTML = txt; ev.win ? sfx.win() : sfx.lose();
+      }
       else $('#endscreen').classList.add('hidden');
       if (ev.phase === 'lobby') { S.tasks = []; S.reveal.clear(); }
       if (ev.phase === 'finale') { sfx.alert(); shake(10); }
       break;
     case 'workshop': if (ev.on) sfx.workshop(); break;
+    case 'flap': if (ev.on) showFlap(ev.data); else $('#flap').classList.add('hidden'); break;
     case 'wswarn': break;
   }
 }
@@ -217,14 +224,41 @@ function renderLobby() {
   }
   const st = $('#startbtn');
   st.disabled = S.phase !== 'lobby';
+  const wk = S.week || { day: 1, meter: 0, log: [] };
+  st.textContent = `START ${DAY_LONG[wk.day - 1].toUpperCase()}`;
+  $('#diff').innerHTML = 'DIFFICULTY: ' + Object.entries(DIFFICULTY).map(([k, d]) => `<button class="db${(wk.diff || 'medium') === k ? ' on' : ''}" data-k="${k}" title="${d.blurb}">${d.label}</button>`).join(' ') + ` <span>${(DIFFICULTY[wk.diff || 'medium']).blurb}</span>`;
+  for (const b of document.querySelectorAll('#diff .db')) b.onclick = () => send({ t: 'difficulty', v: b.dataset.k });
+  $('#weekinfo').innerHTML = `<b>WEEK:</b> ${DAY_NAMES.map((d, i) => `<span class="${i + 1 < wk.day ? 'past' : i + 1 === wk.day ? 'now' : ''}">${d}</span>`).join(' ')} &nbsp; <b>EVIL METER:</b> ${wk.meter}% ${wk.log.length ? '&nbsp; <i>' + wk.log.map((l) => `${DAY_NAMES[l.day - 1]} +${l.gained}%`).join(' · ') + '</i>' : ''}`;
   $('#lobbyhint').textContent = S.phase === 'lobby' ? 'Pick a character. Anyone can start the day. Unpicked characters are played by AI.' : `A workday is in progress (${S.phase}). Pick a free character to jump in (you take over from the AI).`;
 }
 function saveName() { const n = $('#name').value.trim() || 'evil resident'; S.name = n; localStorage.setItem('d3name', n); send({ t: 'hello', name: n }); }
 $('#name').value = S.name;
 $('#name').addEventListener('change', saveName);
 $('#startbtn').onclick = () => { initAudio(); saveName(); send({ t: 'start' }); };
+$('#resetweek').onclick = () => { if (confirm('Start a brand new week? The evil meter goes back to 0.')) send({ t: 'resetweek' }); };
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 $('#quote').textContent = '"' + BIBLE[(Math.random() * BIBLE.length) | 0] + '"';
+
+// ------------------------------------------------------------------ the FLAP (Friday 4pm)
+let flapTimer = null;
+function showFlap(d) {
+  sfx.workshop();
+  const box = $('#flap'); box.classList.remove('hidden');
+  const nm = (r) => r ? `${escapeHtml(r.name)}${r.player ? ` <i>(${escapeHtml(r.player)})</i>` : ''}` : '-';
+  const rows = d.rows.slice().sort((a, b) => b.evil - a.evil);
+  const slides = [
+    `<h2>WE'RE FLAPPING.</h2><div class="big">F · L · A · P</div><p>Failures, Lessons, Acknowledgements, Progress.</p><p>Friday, 4:00pm. Phones down. Hearts open.</p>`,
+    `<h2>F · FAILURES</h2><div class="big">Rocky Bro is still in the cage.</div><p>Evil meter: <b>${d.meter}%</b>. That's <b>${Math.max(0, Math.round((100 - d.meter) * 10) / 10)}%</b> of evil left on the table.</p>${d.openTasks.length ? `<p>Evil that never got done:</p><ul>${d.openTasks.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : ''}<p>The dish pile: ${d.dishes} dishes. Still there.</p>`,
+    `<h2>L · LESSONS</h2><ul class="lessons">${d.lessons.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`,
+    `<h2>A · ACKNOWLEDGEMENTS</h2><table><tr><th></th><th>evil tasks</th><th>evil %</th><th>dishes</th><th>fishbowl</th><th>spotted</th><th>actual work</th></tr>${rows.map((r) => `<tr><td><img src="/assets/portraits/${r.cid}.png"> ${nm(r)}</td><td>${r.tasks}</td><td>${(r.evil || 0).toFixed(1)}</td><td>${r.dishes}</td><td>${r.fishbowl}</td><td>${r.spotted}</td><td>${Math.round((r.workSec || 0) / 60)} min</td></tr>`).join('')}</table>
+      <p class="awards">MOST EVIL: ${nm(d.mvp)} · FISHBOWL REGULAR: ${nm(d.fishiest)} · DISH ARTIST: ${nm(d.dishChamp)} · ACTUALLY WORKED: ${nm(d.worker)} · MOST SPOTTED: ${nm(d.spotted)}</p>`,
+    `<h2>P · PROGRESS</h2><div class="bars">${['MON', 'TUE', 'WED', 'THU', 'FRI'].map((dn, i) => { const l = d.log.find((x) => x.day === i + 1); const g = l ? l.gained : (i === 4 ? null : 0); return `<div class="bar"><i style="height:${Math.max(2, (g || 0) * 4)}px"></i><span>${dn}</span><b>${g === null ? 'today' : '+' + g + '%'}</b></div>`; }).join('')}</div><p>Total: <b>${d.meter}%</b> of 100. Difficulty: ${DIFFICULTY[d.diff || 'medium'].label}.</p><p>Have a restful weekend. Rocky Bro will be here on Monday.</p>`,
+  ];
+  let i = 0;
+  const render = () => { box.innerHTML = `<div class="deck"><div class="slide">${slides[i]}</div><div class="pg">slide ${i + 1}/${slides.length}</div></div>`; };
+  render(); clearInterval(flapTimer);
+  flapTimer = setInterval(() => { i++; if (i >= slides.length) { clearInterval(flapTimer); return; } render(); sfx.pop(); }, 9000);
+}
 
 // ------------------------------------------------------------------ HR minigame
 function onHR(m) {
@@ -259,7 +293,7 @@ let sendT = 0;
 function updateLocal(dt) {
   const me = S.ents.get(S.myEid);
   if (!me || !local.active) return;
-  const locked = (me.fl & (4 | 8 | 32)) || (S.ws && true);
+  const locked = (me.fl & (4 | 8 | 32)) || !!S.ws || !!S.flapOn;
   let dx = 0, dy = 0;
   if (!locked && document.activeElement.tagName !== 'INPUT') {
     if (keys.has('w') || keys.has('arrowup')) dy -= 1;
@@ -398,7 +432,7 @@ function conePoly(e) {
   for (let i = 0; i <= N; i++) {
     const a = e.fa - CONE_HALF + (i / N) * CONE_HALF * 2, dx = Math.cos(a), dy = Math.sin(a);
     let d = 0;
-    while (d < CONE_RANGE) { d += 0.15; const x = e.x + dx * d, y = e.y + dy * d; if (BLOCKS_SIGHT.has(tileAt(x | 0, y | 0))) break; if (S.smokes.some((s) => (x - s[0] / 10) ** 2 + (y - s[1] / 10) ** 2 < s[2] * s[2])) break; }
+    while (d < (S.cr || CONE_RANGE)) { d += 0.15; const x = e.x + dx * d, y = e.y + dy * d; if (BLOCKS_SIGHT.has(tileAt(x | 0, y | 0))) break; if (S.smokes.some((s) => (x - s[0] / 10) ** 2 + (y - s[1] / 10) ** 2 < s[2] * s[2])) break; }
     pts.push([e.x + dx * d, e.y + dy * d]);
   }
   return pts;
@@ -584,7 +618,7 @@ function drawHUD(t) {
   if (!me) return;
   if (t - hudT > 200) {
     hudT = t;
-    $('#clock').textContent = S.phase === 'lobby' ? 'LOBBY' : fmtClock(S.day);
+    $('#clock').textContent = S.phase === 'lobby' ? `${DAY_NAMES[(S.week ? S.week.day : 1) - 1]} · LOBBY` : `${DAY_NAMES[(S.wd || 1) - 1]} ${fmtClock(S.day)}`;
     $('#meterfill').style.width = Math.min(100, (S.meter / METER_GOAL) * 100) + '%';
     $('#phase').textContent = { lobby: 'pre-work. wander around.', briefing: 'BRIEFING', work: S.ws ? 'WORKSHOP' : 'WORKDAY', finale: 'FREE ROCKY BRO', end: 'END OF DAY' }[S.phase] || S.phase;
     // tasks

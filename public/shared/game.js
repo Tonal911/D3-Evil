@@ -5,7 +5,18 @@ export { MAP_W, MAP_H, MAP_ROWS, AREAS, TABLE_LAYOUTS };
 export const TILE = 24;               // final pixels per tile in map.png
 export const TICK_MS = 50;            // server sim step
 export const SNAP_EVERY = 2;          // broadcast every N ticks (10 Hz)
-export const DAY_SECONDS = 720;       // 9:00 -> 17:00
+export const DAY_SECONDS = 480;       // one workday (9:00 -> 17:00) in real seconds
+export const WEEK_DAYS = 5;           // Mon..Fri; the evil meter carries over between days
+export const DAY_NAMES = ['MON', 'TUE', 'WED', 'THU', 'FRI'];
+export const DAY_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+// balance: a decent group fills the meter in ~4 days
+export const DIFFICULTY = {
+  easy:   { label: 'EASY',   blurb: '~3 days of evil to fill', gain: 1.33, cone: 5.5, chase: 1.0 },
+  medium: { label: 'MEDIUM', blurb: '~4 days of evil to fill', gain: 1.0, cone: 6.5, chase: 1.08 },
+  hard:   { label: 'HARD',   blurb: 'you need the whole week', gain: 0.8, cone: 7.5, chase: 1.15 },
+};
+export const FLAP_AT = 7 / 8;           // Friday 4:00pm: everyone gets pulled into the FLAP
+export const GAIN = { task: 0.12, dish: 0.12, dishAI: 0.05, workshop: 0.04, workshopAI: 0.012, aiMult: 0.22, caughtPenalty: 1.5, seedDrain: 0.012 };
 export const SPEED = 4.2;             // tiles / s
 export const RADIUS = 0.3;            // collision radius (tiles)
 export const LIGHT = 5.2;             // light radius (tiles)
@@ -111,6 +122,16 @@ export const LINES = {
 };
 export const BIBLE = ['DONT TALK TO ME BEFORE IVE HAD MY IDEATION', 'IM A RAINDROP IN A DROP OF RAIN', '"Ok, we can slap them" - Lily', 'Moth bless. May moth be with you.', 'She will be missed very moth.', 'RIZZLER BUSKER RIZZLING OUT', 'PROM: SAVE THE DATE: JULY 25', 'Twerk Race 3D', 'Awesome Rocky birth: our child Rocky Bro, born from Resident Evil.', 'We tried to repress and suppress each other, but we should\'ve reclaimed each other.', 'Mama needs her Belmonts.', 'no sweatpants please'];
 
+export const FLAP_LESSONS = [
+  'We learned that evil is a team sport, and the team did not play.',
+  'Lesson: the dish pile is not a strategy.',
+  'We acknowledge that the stapler is still on God\'s desk.',
+  'Failure is just success that hasn\'t been ideated yet.',
+  'We need to make more space for evil next week.',
+  'Rocky Bro deserved better. We acknowledge that.',
+  'Key learning: look busy LESS, be evil MORE.',
+  'Progress is not linear. Neither is the caterpillar-dog.',
+];
 export const WORKSHOPS = ['Making Space 101', 'Setting Norms & Respecting Them', 'Creating Boundaries (Together)', 'Quiet Leadership Intensive', 'Thriving in a Horizontal Hierarchy', 'Empathy Mapping: Advanced', 'Team Building is a Verb', 'Holding Space for Holding Space'];
 
 // one-on-one questions: [question, [answers...], correctIndex]
