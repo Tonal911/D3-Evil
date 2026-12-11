@@ -77,3 +77,26 @@ input { font-family: 'VT323', monospace; font-size: 20px; background: #f4ecd8; c
 #flap .pg { text-align: right; font-family: 'Press Start 2P'; font-size: 9px; color: #888; margin-top: 10px; }
 
 #weekinfo .esc { background: #c62828; color: #fff; border-color: #ff8a80; font-family: 'Press Start 2P'; font-size: 10px; }
+
+/* ---------------- minigame overlay ---------------- */
+#mg { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 6; pointer-events: none; }
+#mg.open { display: flex; }
+#mg .mgpanel { pointer-events: auto; background: #fbf6ea; color: #1c1828; border: 5px solid #1c1828; box-shadow: 8px 8px 0 #f45f8c; width: 660px; }
+#mg .mghead { padding: 8px 10px 6px; border-bottom: 4px solid #1c1828; background: #f4ecd8; }
+#mg .mgclient { font-family: 'Press Start 2P'; font-size: 9px; color: #c2185b; } #mg .mgtitle { font-family: 'Press Start 2P'; font-size: 13px; margin: 4px 0; }
+#mg .mgsay { font-size: 20px; min-height: 22px; font-style: italic; color: #4a3f5c; }
+#mg .mgbar { height: 8px; background: #d9cfba; border: 2px solid #1c1828; margin-top: 4px; } #mg .mgbar i { display: block; height: 100%; width: 0; background: #7cf29b; transition: width .15s; }
+#mg .mgroot { position: relative; width: 640px; height: 400px; margin: 10px auto; overflow: hidden; background: #1c1828; user-select: none; }
+#mg .mgfoot { font-family: 'Press Start 2P'; font-size: 8px; text-align: center; padding: 0 0 8px; color: #6a6478; }
+#mg.danger .mgpanel { box-shadow: 0 0 0 6px #ff4040, 0 0 60px #ff4040; animation: mgpulse .5s infinite alternate; }
+@keyframes mgpulse { to { box-shadow: 0 0 0 10px #ff4040, 0 0 90px #ff4040; } }
+#mg.shake .mgpanel { animation: mgshake .25s; } @keyframes mgshake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.mgflash { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font-family: 'Press Start 2P'; font-size: 14px; color: #ff6b6b; text-shadow: 2px 2px 0 #1c1828; pointer-events: none; }
+
+#stresswrap { display: flex; align-items: center; gap: 6px; } #stresslabel { font-family: 'Press Start 2P'; font-size: 8px; min-width: 70px; text-align: right; }
+#stress { width: 90px; height: 10px; background: #3a3450; border: 2px solid #f4ecd8; } #stressfill { height: 100%; width: 0; background: #7cf29b; transition: width .3s; }
+#stresswrap.sl1 #stressfill { background: #ffd84a; } #stresswrap.sl2 #stressfill { background: #ff9f43; } #stresswrap.sl3 #stressfill { background: #ff4040; }
+#stresswrap.sl4 #stressfill { background: #ff2060; } #stresswrap.sl3 #stresslabel, #stresswrap.sl4 #stresslabel { color: #ff6b6b; animation: blink .4s infinite alternate; }
+@keyframes blink { to { opacity: .4; } }
+.pw.special { width: 190px; border-color: #b478ff; } .pw.special .chg { position: absolute; left: 0; bottom: 0; height: 4px; background: #b478ff; }
+.pw.special.ready { border-color: #7cf29b; box-shadow: 0 0 12px #7cf29b; animation: blink .5s infinite alternate; } .pw.special.ready .chg { background: #7cf29b; }

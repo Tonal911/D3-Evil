@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>minigame test</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<style>html,body{overflow:auto} #log{position:fixed;bottom:4px;left:4px;font:16px monospace;color:#9fe8e0;white-space:pre}</style>
+</head><body>
+<div id="mg"><div class="mgpanel"><div class="mghead"><div class="mgclient"></div><div class="mgtitle"></div><div class="mgsay"></div><div class="mgbar"><i></i></div></div><div class="mgroot"></div><div class="mgfoot">W A S D / ESC: look busy (progress saved)</div></div></div>
+<div id="log"></div>
+<script type="module">
+// Standalone harness: /mg.html?id=dish  (optional &saved=<json>)
+import { mountMinigame } from '/js/mghost.js';
+const q = new URLSearchParams(location.search);
+const log = (s) => { document.getElementById('log').textContent += s + '\n'; console.log(s); };
+window.__mg = { progress: [], done: false };
+mountMinigame(q.get('id') || 'dish', {
+  saved: q.get('saved') ? JSON.parse(q.get('saved')) : null,
+  onProgress: (p, st) => { window.__mg.progress.push([p, st]); log(`progress ${p.toFixed(2)} ${JSON.stringify(st)}`); },
+  onDone: () => { window.__mg.done = true; log('DONE'); },
+  onClose: () => log('CLOSED (bail)'),
+  ext: { facing: () => false, warn: () => false, ritual: 0 },
+});
+</script></body></html>

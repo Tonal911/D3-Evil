@@ -20,7 +20,7 @@ export const ONBOARD_UNTIL = 0.5;       // after a lost week, Monday 9am-1pm is 
 export const ONBOARD_SPEED = 3;         // ...but the clock runs 3x so it's ~80 real seconds
 // each failed week in a row escalates (max 3): faster, sharper facilitators, longer cooldowns
 export const ESCALATE = (L) => ({ speed: 1 + 0.15 * L, cone: 0.9 * L, half: 0.12 * L, cd: 1 + 0.5 * L, react: L });           // Friday 4:00pm: everyone gets pulled into the FLAP
-export const GAIN = { task: 0.12, dish: 0.12, dishAI: 0.05, workshop: 0.04, workshopAI: 0.012, aiMult: 0.22, caughtPenalty: 1.5, seedDrain: 0.012 };
+export const GAIN = { task: 0.12, dish: 0.12, dishAI: 0.05, workshop: 0.04, workshopAI: 0.012, note: 0.35, aiMult: 0.22, caughtPenalty: 1.5, seedDrain: 0.005 };
 export const SPEED = 4.2;             // tiles / s
 export const RADIUS = 0.3;            // collision radius (tiles)
 export const LIGHT = 5.2;             // light radius (tiles)
@@ -35,7 +35,7 @@ export const METER_GOAL = 100;
 // ------------------------------------------------------------------ characters
 // role: resident (evil team), facilitator, npc
 export const CHARS = {
-  jackie:   { name: 'Jackie Bleastern Chan', role: 'resident', playable: true, blurb: 'Bleastern European. Goes BLEAST MODE: fire eyes, backflip kick. Can also literally explode.', powers: { F: 'BLEAST KICK', G: 'EXPLODE' } },
+  jackie:   { name: 'Jackie Bleastern Chan', role: 'resident', playable: true, blurb: 'Bleastern European. Goes BLEAST MODE: fire eyes, backflip kick. Can also literally explode.', powers: { F: 'BLEAST KICK' } },
   bolo:     { name: 'BOLO', role: 'resident', playable: true, blurb: 'Man of few words. Depth knows no bounds. BOLO MODE: floats, summons the universe. And he fishes too.', powers: { F: 'FISH ATTACK' } },
   doc:      { name: 'Doctor Ligma Shygma, Ph.D.', role: 'resident', playable: true, blurb: 'Shy but sigma. Educated: faster evil. DIAGNOSIS reveals which coworkers are secretly evil.', powers: { F: 'DIAGNOSIS' } },
   papa:     { name: 'Papa', role: 'resident', playable: true, blurb: 'Says nothing. Everyone salutes. Never gets sent to HR... but gets SHADOWED, and saluting draws eyes.', powers: { F: 'SILENT AUTHORITY' } },
@@ -44,7 +44,7 @@ export const CHARS = {
   va:       { name: 'VA Du Grupitol', role: 'resident', playable: true, blurb: 'BEWARE. Most evil and devious. Evil counts half, but BRAZEN EVIL: do evil right in front of them.', powers: { F: 'BRAZEN EVIL' } },
   wiggler:  { name: 'Resident Evil (The Wiggler)', role: 'resident', playable: true, blurb: "She's an older. Bro.", powers: { F: 'BRO' } },
   rager:    { name: 'Rager Bannie', role: 'resident', playable: true, blurb: 'Probably raging right now. LEMON RAGER: lemon head, fire eyes, headbutt that explodes.', powers: { F: 'LEMON RAGER' } },
-  sniper:   { name: 'Sniper Gonzalez', role: 'resident', playable: true, blurb: 'Snipes. Zalez. Strongest attack in the office. Also: TACO EXPLOSION.', powers: { F: 'SNIPE', G: 'TACO EXPLOSION' } },
+  sniper:   { name: 'Sniper Gonzalez', role: 'resident', playable: true, blurb: 'Snipes. Zalez. Strongest attack in the office. Also: TACO EXPLOSION.', powers: { F: 'TACO EXPLOSION' } },
   suster:   { name: 'SUSTER-CHAN', role: 'resident', playable: true, double: true, blurb: 'Facilitator. Double agent. They ignore her. INTEL reveals every facilitator. Frees people from the Fishbowl.', powers: { F: 'INTEL' } },
   batman:   { name: 'BATMAN', role: 'resident', playable: false, blurb: 'Bat.' },
   deadwife: { name: 'Dead Wife', role: 'npc', blurb: 'We miss her so much. So graceful.' },
@@ -71,7 +71,7 @@ export const CHARS = {
 export const PLAYABLE = Object.keys(CHARS).filter((k) => CHARS[k].playable);
 export const STARTUPS = ['Synergize.ai', 'Pivotly', 'Blockchain Bakery', 'Hustle Hub', 'Vibe Ventures', 'Disruptr', 'Mindful Metrics', 'Kombucha Cloud', 'Dog Moms Inc.', 'Paper Bros', 'Theater Kids', 'Womanhood Inc.', 'Chicken Magazine', 'Big Bald Capital'];
 
-export const COOLDOWNS = { jackie: { F: 22, G: 90 }, bolo: { F: 32 }, doc: { F: 38 }, papa: { F: 45 }, mama: { F: 38 }, jeffonica: { F: 6 }, va: { F: 55 }, wiggler: { F: 3 }, rager: { F: 28 }, sniper: { F: 26, G: 42 }, suster: { F: 40 } };
+export const COOLDOWNS = { jackie: { F: 22 }, bolo: { F: 32 }, doc: { F: 38 }, papa: { F: 45 }, mama: { F: 38 }, jeffonica: { F: 6 }, va: { F: 55 }, wiggler: { F: 3 }, rager: { F: 28 }, sniper: { F: 32 }, suster: { F: 40 } };
 export const EVIL_MULT = { va: 0.5, suster: 0.5, doc: 1.25 };
 
 // ------------------------------------------------------------------ lines
@@ -158,32 +158,53 @@ export const HR_QUESTIONS = [
   ['Are you wearing sweatpants?', ['No sweatpants please.', 'Define sweatpants.', 'Absolutely not, I respect the dress code.'], 2],
 ];
 
-// ------------------------------------------------------------------ tasks
-// station types: d desk computer, R printer, C coffee, S sink, M microwave, F fridge, H whiteboard,
-// V screen, G God's desk, e seed tray, w water cooler, B shelf
-export const TASKS = [
-  { id: 'print400', client: 'Paper Bros', text: 'Print 400 blank pages for Paper Bros', st: 'R', dur: 6, gain: 4 },
-  { id: 'paperlogo', client: 'Paper Bros', text: "Swap Paper Bros' logo for Rocky Bro", st: 'd', dur: 7, gain: 5 },
-  { id: 'dogcam', client: 'Dog Moms Inc.', text: "Rename Dog Moms' office dog cam to 'cat cam'", st: 'd', dur: 6, gain: 4 },
-  { id: 'treats', client: 'Dog Moms Inc.', text: 'Hide the dog treats in the fridge', st: 'F', dur: 5, gain: 3 },
-  { id: 'evilslide', client: 'Big Bald Capital', text: "Add a slide: 'Why We Should Fund Evil'", st: 'V', dur: 8, gain: 6 },
-  { id: 'wire', client: 'Big Bald Capital', text: "Wire Big Bald Capital's seed round to Rocky Bro", st: 'd', dur: 8, gain: 6 },
-  { id: 'improv', client: 'Theater Kids', text: "Book every room for 'Improv Warmup'", st: 'H', dur: 6, gain: 4 },
-  { id: 'scripts', client: 'Theater Kids', text: 'Hide the Theater Kids scripts in the microwave', st: 'M', dur: 5, gain: 3 },
-  { id: 'bubblewrap', client: 'Womanhood Inc.', text: "Swap Womanhood Inc.'s compost for bubble wrap", st: 'S', dur: 5, gain: 3 },
-  { id: 'laminate', client: 'Womanhood Inc.', text: 'Laminate the recycling (they will love it)', st: 'R', dur: 6, gain: 4 },
-  { id: 'chickencover', client: 'Chicken Magazine', text: "Change the cover story to 'Is The Chicken Evil?'", st: 'd', dur: 7, gain: 5 },
-  { id: 'glasses', client: 'Chicken Magazine', text: "Hide the editor's glasses on the shelf", st: 'B', dur: 5, gain: 3 },
-  { id: 'seedsabotage', client: 'Seed Guy', text: "Out-evil Seed Guy: sabotage his grow tray", st: 'e', dur: 6, gain: 6, special: 'seed' },
-  { id: 'norm', client: 'The Office', text: "Write a new norm on a whiteboard: 'NO SWEATPANTS PLEASE'", st: 'H', dur: 5, gain: 4 },
-  { id: 'stapler', client: 'God', text: "Steal God's stapler", st: 'G', dur: 8, gain: 10 },
-  { id: 'fish', client: 'The Office', text: 'Microwave fish (smell will draw attention)', st: 'M', dur: 4, gain: 3, noisy: true },
-  { id: 'decaf', client: 'The Office', text: 'Secretly make the coffee decaf', st: 'C', dur: 5, gain: 4 },
-  { id: 'cooler', client: 'The Office', text: 'Put one (1) goldfish in the water cooler', st: 'w', dur: 5, gain: 4 },
-  { id: 'meetingrec', client: 'Pivotly', text: 'Schedule a 4:59pm meeting titled "quick sync"', st: 'd', dur: 6, gain: 4 },
-  { id: 'replyall', client: 'Synergize.ai', text: 'Reply-all to the whole building', st: 'd', dur: 5, gain: 4 },
+// ------------------------------------------------------------------ tasks = minigames
+// Every evil task is a short skill minigame (8-15s for a competent player, never >20s) played at a station.
+// st = station type: d desk computer, R printer, C coffee, S sink, M microwave, F fridge, H whiteboard,
+// V screen, G God's desk, e seed tray, w water cooler, B shelf.  min = server-side minimum seconds (anti-cheat).
+export const MINIGAMES = {
+  dogcpr:       { client: 'Dog Moms Inc.', title: 'Dog CPR Training', st: 'V', gain: 4, min: 6 },
+  dogsite:      { client: 'Dog Moms Inc.', title: 'Fix Her Website', st: 'd', gain: 4, min: 6 },
+  minime:       { client: 'Dog Moms Inc.', title: 'Mini-Me: The Dog Is My Baby', st: 'd', gain: 4, min: 6 },
+  contactchain: { client: 'Paper Bros', title: 'The Contact Chain', st: 'd', gain: 5, min: 7 },
+  paperclip:    { client: 'Paper Bros', title: 'Fix the Factory With a Paperclip', st: 'R', gain: 4, min: 5 },
+  pitch:        { client: 'Big Bald Capital', title: 'The Pitch Meeting', st: 'V', gain: 5, min: 7 },
+  hockey:       { client: 'Big Bald Capital', title: 'Hockey Ticket Charity', st: 'd', gain: 4, min: 5 },
+  nameit:       { client: 'Big Bald Capital', title: 'Name It After Me', st: 'H', gain: 4, min: 5 },
+  seedhotline:  { client: 'Seed Guy', title: 'Regional Seed Regulator Hotline', st: 'd', gain: 4, min: 8 },
+  plantit:      { client: 'Seed Guy', title: 'Plant It (He Will Un-Plant It)', st: 'e', gain: 4, min: 6 },
+  phonesnatch:  { client: 'Chicken Magazine', title: 'Phone Snatcher', st: 'B', gain: 4, min: 6 },
+  coverlayout:  { client: 'Chicken Magazine', title: 'Cover Layout', st: 'R', gain: 4, min: 5 },
+  shellgame:    { client: 'Womanhood Inc.', title: 'Find Your Actual Job', st: 'H', gain: 4, min: 5 },
+  signit:       { client: 'Womanhood Inc.', title: 'Get It Signed', st: 'd', gain: 5, min: 6 },
+  makead:       { client: 'Theater Kids', title: 'Make Us an Ad', st: 'V', gain: 4, min: 6 },
+  plasticsort:  { client: 'Plastic Girls', title: 'Plastic Sorter', st: 'w', gain: 4, min: 6 },
+  buildchair:   { client: 'Plastic Girls', title: 'Build the Chair', st: 'd', gain: 4, min: 6 },
+  reskill:      { client: 'Back2Work', title: 'Reskill the Workforce', st: 'd', gain: 4, min: 6 },
+  stapler:      { client: 'God', title: "Steal God's Stapler", st: 'G', gain: 9, min: 6 },
+  // special-purpose
+  dish:         { client: 'The Office', title: 'Leave a Dirty Dish', st: 'S', gain: 1, min: 1.5, infinite: true },
+  ritual:       { client: 'Rocky Bro', title: 'Free Rocky Bro', st: '*', gain: 0, min: 4 },
+  notes:        { client: 'Workshop', title: 'Pass Evil Notes Under the Table', st: '*', gain: 0, min: 0 },
+};
+export const TASK_POOL = Object.keys(MINIGAMES).filter((k) => !['dish', 'ritual', 'notes'].includes(k));
+// server task defs (AI coworkers still 'hold' for dur seconds; humans play the minigame)
+export const TASKS = TASK_POOL.map((id) => ({ id, mg: id, client: MINIGAMES[id].client, text: `${MINIGAMES[id].client}: ${MINIGAMES[id].title}`, st: MINIGAMES[id].st, dur: MINIGAMES[id].min * 2, gain: MINIGAMES[id].gain, special: MINIGAMES[id].client === 'Seed Guy' ? 'seed' : undefined }));
+export const DISH = { id: 'dish', mg: 'dish', client: 'The Office', text: 'Leave a dirty dish in the sink (infinite)', st: 'S', dur: 1.6, gain: 1, infinite: true };
+export const CHARGE = { task: 34, dish: 6, ally: 10, escape: 15 };
+export const SPECIALS = {
+  jackie: 'BLEAST', bolo: 'BOLO', doc: "DOCTOR'S NOTE", papa: 'ALL-HANDS SALUTE', mama: 'CHAIN SMOKE', jeffonica: 'POWER BALLAD',
+  va: 'EVIL INCARNATE', wiggler: 'bro.', rager: 'LEMON HEADBUTT', sniper: 'EXECUTIVE SNIPE', suster: 'MASTER KEY',
+};
+// office stress: rises with specials + loud stuff, decays over time
+export const STRESS_LEVELS = [
+  { at: 0, name: 'CALM', speed: 1, cone: 0 },
+  { at: 25, name: 'TENSE', speed: 1.1, cone: 0.6 },
+  { at: 50, name: 'ON EDGE', speed: 1.25, cone: 1.2 },
+  { at: 75, name: 'CODE RED', speed: 1.45, cone: 1.8 },
+  { at: 100, name: 'MAX STRESS', speed: 1.7, cone: 2.2 },
 ];
-export const DISH = { id: 'dish', client: 'The Office', text: 'Leave a dirty dish in the sink (infinite)', st: 'S', dur: 1.6, gain: 1, infinite: true };
+export const stressLevel = (v) => { let L = 0; STRESS_LEVELS.forEach((l, i) => { if (v >= l.at) L = i; }); return L; };
 
 // ------------------------------------------------------------------ map helpers
 export const SOLID = new Set('#WLdKSCMFPBRGHVTewo '.split(''));

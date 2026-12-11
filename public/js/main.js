@@ -1,10 +1,11 @@
 // 3D Evil Residency — client.
 import {
   TILE, MAP_W, MAP_H, MAP_ROWS, TABLE_LAYOUTS, CHARS, PLAYABLE, COOLDOWNS, SPEED, LIGHT, CONE_RANGE, CONE_HALF, HEAR_VOICE, WHISPER_RANGE,
-  BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, WEEK_DAYS, DAY_NAMES, DAY_LONG, DIFFICULTY, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations,
+  BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, WEEK_DAYS, DAY_NAMES, DAY_LONG, DIFFICULTY, MINIGAMES, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations,
 } from '../shared/game.js';
 import { initAudio, sfx, speak, setTension, toggleMusic, toggleTTS } from './audio.js';
 import { Voice } from './voice.js';
+import { mountMinigame, closeMinigame, minigameOpen, setDanger } from './mghost.js';
 
 const $ = (s) => document.querySelector(s);
 const cv = $('#game'), ctx = cv.getContext('2d');
@@ -67,6 +68,9 @@ function onMsg(m) {
     case 'rtc': voice.onSignal(m.from, m.data); break;
     case 'peerleft': voice.drop(m.cid); break;
     case 'err': toast(m.text, 'warn'); break;
+    case 'mgdeny': closeMinigame('server'); break;
+    case 'mgclose': closeMinigame('server'); break;
+    case 'mgreset': delete mgCache[m.n]; toast(m.text, 'warn'); break;
   }
 }
 
@@ -77,7 +81,7 @@ function onSnap(m) {
   S.snaps.push({ t: now, ents: m.ents }); if (S.snaps.length > 6) S.snaps.shift();
   if (m.ph !== S.phase) { S.phase = m.ph; }
   if (m.lay !== undefined && m.lay !== S.layout) setLayout(m.lay);
-  S.meter = m.m; S.day = m.day; S.wd = m.wd || 1; S.cr = m.cr || CONE_RANGE; S.flapOn = m.fl; S.chf = m.chf || CONE_HALF; S.ob = m.ob || null; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
+  S.meter = m.m; S.day = m.day; S.wd = m.wd || 1; S.cr = m.cr || CONE_RANGE; S.flapOn = m.fl; S.stress = m.st || 0; S.bolo = m.bolo || 0; S.broken = m.br || []; S.chf = m.chf || CONE_HALF; S.ob = m.ob || null; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
   if (m.tasks) S.tasks = m.tasks;
   S.me = m.me || null;
   for (const e of m.ents) {
@@ -122,6 +126,9 @@ function onEvent(ev) {
       if (ev.phase === 'finale') { sfx.alert(); shake(10); }
       break;
     case 'workshop': if (ev.on) sfx.workshop(); break;
+    case 'special': { const n = CHARS[ev.cid] ? CHARS[ev.cid].name : ''; toast(`${n}: ${ev.name}!`, 'big'); sfx.alert(); shake(6); break; }
+    case 'bolo': sfx.boom(); shake(14); break;
+    case 'stress': sfx.alert(); break;
     case 'nod': sfx.alert(); toast('"...right?" NOD! (SPACE)', 'big'); break;
     case 'onboard': if (ev.on) sfx.workshop(); break;
     case 'flap': if (ev.on) showFlap(ev.data); else $('#flap').classList.add('hidden'); break;
@@ -175,6 +182,7 @@ addEventListener('keydown', (e) => {
   if (!keys.has(k)) {
     if (k === 'f' || k === 'g') usePower(k.toUpperCase());
     if (k === 'q') send({ t: 'whisper' });
+    if (k === 'e') openNearestMinigame();
     if (k === ' ' && S.ob) { send({ t: 'nod' }); }
     if (k === 'v') toggleMic();
     if (k === 'h') $('#help').classList.toggle('hidden');
@@ -242,6 +250,43 @@ $('#resetweek').onclick = () => { if (confirm('Start a brand new week? The evil 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 $('#quote').textContent = '"' + BIBLE[(Math.random() * BIBLE.length) | 0] + '"';
 
+// ------------------------------------------------------------------ minigames
+const mgCache = {};   // task n -> saved minigame state (resume where you left off)
+let mgSendT = 0, mgKind = null;
+function nearestTask() { let best = null, bd = 1.9; for (const k of S.tasks) { const d = Math.hypot(k.sx - local.x, k.sy - local.y); if (d < bd) { bd = d; best = k; } } return best; }
+function nearSink() { return STATIONS.find((s) => s.type === 'S' && Math.hypot(s.x - local.x, s.y - local.y) < 1.7); }
+function nearRitual() { if (!S.rit) return -1; return RITUAL.findIndex((r, i) => S.rit[i] < 8 && Math.hypot(r.x - local.x, r.y - local.y) < 1.5); }
+function isBrokenAt(x, y) { return (S.broken || []).includes(`${Math.floor(x)},${Math.floor(y)}`); }
+function openNearestMinigame() {
+  const me = S.ents.get(S.myEid); if (!me || !local.active || minigameOpen()) return;
+  if (me.fl & (4 | 8 | 32) || S.flapOn || S.ob) return;
+  if (S.phase !== 'work' && S.phase !== 'finale') { toast('Tasks start when the workday starts.'); return; }
+  const ri = nearRitual();
+  if (ri >= 0) return startMg('ritual', { kind: 'ritual', i: ri }, null);
+  const t = nearestTask();
+  if (t) { if (isBrokenAt(t.x, t.y)) { toast('That machine is broken. Give it a minute.', 'warn'); return; } return startMg(t.mg || 'dish', { kind: 'task', n: t.n }, mgCache[t.n] || null); }
+  if (nearSink()) return startMg('dish', { kind: 'dish' }, null);
+}
+function startMg(id, open, saved, ext = {}) {
+  initAudio(); send({ t: 'mg', ev: 'open', ...open }); mgKind = open;
+  mountMinigame(id, {
+    saved, ext: { ritual: open.i || 0, ...ext },
+    noBail: open.kind === 'notes',
+    onProgress: (p, st) => { if (open.kind === 'task') mgCache[open.n] = st; const now = performance.now(); if (now - mgSendT > 400) { mgSendT = now; send({ t: 'mg', ev: 'progress' }); } },
+    onDone: () => { send({ t: 'mg', ev: 'done' }); if (open.kind === 'task') delete mgCache[open.n]; mgKind = null; },
+    onClose: () => { send({ t: 'mg', ev: 'close' }); mgKind = null; },
+  });
+}
+let notesOpen = false;
+function syncWorkshopNotes() {
+  const me = S.ents.get(S.myEid);
+  const want = !!S.ws && me && !(me.fl & 8);
+  if (want && !notesOpen) {
+    notesOpen = true;
+    startMg('notes', { kind: 'notes' }, null, { facing: () => !!(S.ws && S.ws.facing), warn: () => !!(S.ws && S.ws.warn), tick: () => send({ t: 'mg', ev: 'tick' }), noteDone: () => send({ t: 'mg', ev: 'note' }) });
+  } else if (!want && notesOpen) { notesOpen = false; closeMinigame('server'); }
+}
+
 // ------------------------------------------------------------------ the FLAP (Friday 4pm)
 let flapTimer = null;
 function showFlap(d) {
@@ -296,7 +341,7 @@ let sendT = 0;
 function updateLocal(dt) {
   const me = S.ents.get(S.myEid);
   if (!me || !local.active) return;
-  const locked = (me.fl & (4 | 8 | 32)) || !!S.ws || !!S.flapOn || !!S.ob;
+  const locked = (me.fl & (4 | 8 | 32)) || !!S.ws || !!S.flapOn || !!S.ob || minigameOpen();
   let dx = 0, dy = 0;
   if (!locked && document.activeElement.tagName !== 'INPUT') {
     if (keys.has('w') || keys.has('arrowup')) dy -= 1;
@@ -304,7 +349,7 @@ function updateLocal(dt) {
     if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
     if (keys.has('d') || keys.has('arrowright')) dx += 1;
   }
-  const holding = keys.has('e') && document.activeElement.tagName !== 'INPUT';
+  const holding = false;
   if (dx || dy) {
     const l = Math.hypot(dx, dy); const sp = SPEED * (holding ? 0 : 1);
     if (sp) { moveWithCollision(S.grid, local, (dx / l) * sp * dt, (dy / l) * sp * dt); local.dir = dirFrom(dx, dy, local.dir); }
@@ -382,6 +427,8 @@ function drawChar(e, t) {
   ctx.restore();
   if (fl & 4) for (let i = 0; i < 3; i++) { const a = t / 200 + (i * Math.PI * 2) / 3; drawText('*', sx + Math.cos(a) * 10 * Z, sy - 54 * Z + Math.sin(a) * 3 * Z, '#ffd84a', 8); }
   if (fl & 256) drawText('!', sx, sy - 58 * Z, '#ff4040', 14);
+  if (fl & 4096) { item('coffee', sx + 12 * Z, sy - 26 * Z + Math.sin(t / 60) * 2 * Z, 0.8); }
+  if (e.id === S.myEid && S.me && S.me.charge >= 100 && SPECIALS[cid]) { ctx.strokeStyle = `rgba(124,242,155,${0.5 + Math.sin(t / 120) * 0.5})`; ctx.lineWidth = 2 * Z; ctx.beginPath(); ctx.ellipse(sx, Math.round((e.y * TILE - camY) * Z), 13 * Z, 5 * Z, 0, 0, Math.PI * 2); ctx.stroke(); }
   // revealed allegiance
   const rv = S.reveal.get(e.id);
   if (rv && rv.until > performance.now()) drawText(rv.a === 'ally' ? '✔' : rv.a === 'snitch' ? '!' : '?', sx + 12 * Z, sy - 50 * Z, rv.a === 'ally' ? '#7cf29b' : rv.a === 'snitch' ? '#ff6b6b' : '#bbb', 10);
@@ -508,6 +555,9 @@ function frame(t) {
     drawBubble(px, py - 52 * Z, b.text, b.kind);
   }
   drawHUD(t);
+  syncWorkshopNotes();
+  if (minigameOpen() && me) { let near = false; for (const e of S.ents.values()) if (CHARS[e.cid]?.role === 'facilitator' && !(e.fl & 32) && Math.hypot(e.x - local.x, e.y - local.y) < 6 && los(e.x, e.y, local.x, local.y)) near = true; setDanger(near && !S.ws); }
+  drawBolo(t);
   // proximity voice volumes + tension
   if (me && local.active) {
     const vol = {};
@@ -551,6 +601,8 @@ function drawWorldObjects(t) {
     ctx.beginPath(); ctx.ellipse(px, py, 14 * Z, 6 * Z, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = 'rgba(255,60,200,.35)'; ctx.beginPath(); ctx.moveTo(px, py); ctx.ellipse(px, py, 14 * Z, 6 * Z, 0, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.fill();
   });
+  // broken machines: sparks
+  for (const k of S.broken || []) { const [bx, by] = k.split(',').map(Number); const [px, py] = W2S(bx + 0.5, by + 0.3); for (let i = 0; i < 3; i++) { const a = t / 90 + i * 2.1; ctx.fillStyle = i % 2 ? '#ffd84a' : '#ff8c14'; ctx.fillRect(px + Math.cos(a) * 8 * Z, py + Math.sin(a * 1.3) * 5 * Z - 6 * Z, 2 * Z, 2 * Z); } if (Math.sin(t / 120 + bx) > 0.6) { ctx.fillStyle = 'rgba(80,80,90,.5)'; ctx.beginPath(); ctx.arc(px, py - 14 * Z - (t / 20 % 10) * Z, 4 * Z, 0, 7); ctx.fill(); } }
   // smoke
   for (const s of S.smokes) { const [px, py] = W2S(s[0] / 10, s[1] / 10); const g = ctx.createRadialGradient(px, py, 0, px, py, s[2] * TILE * Z); g.addColorStop(0, 'rgba(200,200,205,.75)'); g.addColorStop(1, 'rgba(200,200,205,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, s[2] * TILE * Z, 0, Math.PI * 2); ctx.fill(); }
 }
@@ -614,6 +666,21 @@ function drawFx(t) {
   }
 }
 
+// ------------------------------------------------------------------ BOLO
+function drawBolo(t) {
+  if (!S.bolo || S.bolo <= 0) return;
+  ctx.save();
+  ctx.fillStyle = 'rgba(40,110,255,0.22)'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const g = ctx.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.25, cv.width / 2, cv.height / 2, cv.height * 0.8);
+  g.addColorStop(0, 'rgba(60,140,255,0)'); g.addColorStop(1, `rgba(90,170,255,${0.75 + Math.sin(t / 80) * 0.15})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+  const sz = Math.min(cv.width / 3.2, cv.height / 2.2) * (1 + Math.sin(t / 140) * 0.03);
+  ctx.font = `${Math.round(sz)}px 'Press Start 2P', monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = Math.max(6, sz / 14); ctx.strokeStyle = '#0b1640'; ctx.strokeText('BOLO', cv.width / 2, cv.height / 2);
+  ctx.fillStyle = '#dff1ff'; ctx.fillText('BOLO', cv.width / 2, cv.height / 2);
+  ctx.restore();
+}
+
 // ------------------------------------------------------------------ HUD
 let hudT = 0;
 function drawHUD(t) {
@@ -623,25 +690,26 @@ function drawHUD(t) {
     hudT = t;
     $('#clock').textContent = S.phase === 'lobby' ? `${DAY_NAMES[(S.week ? S.week.day : 1) - 1]} · LOBBY` : `${DAY_NAMES[(S.wd || 1) - 1]} ${fmtClock(S.day)}`;
     $('#meterfill').style.width = Math.min(100, (S.meter / METER_GOAL) * 100) + '%';
+    const SL = stressLevel(S.stress || 0); $('#stressfill').style.width = (S.stress || 0) + '%'; $('#stresslabel').textContent = STRESS_LEVELS[SL].name; $('#stresswrap').className = 'sl' + SL;
     $('#phase').textContent = { lobby: 'pre-work. wander around.', briefing: 'BRIEFING', work: S.ws ? 'WORKSHOP' : 'WORKDAY', finale: 'FREE ROCKY BRO', end: 'END OF DAY' }[S.phase] || S.phase;
     // tasks
     const tl = $('#tasklist');
     tl.innerHTML = S.tasks.map((k) => `<div class="task"><span class="c">${escapeHtml(k.client)}:</span> ${escapeHtml(k.text)}<div class="bar"><i style="width:${Math.round(k.p * 100)}%"></i></div></div>`).join('') + (S.phase === 'work' || S.phase === 'finale' ? `<div class="task dish"><span class="c">The Office:</span> Leave a dirty dish in the sink (∞) · pile: ${S.dishes}</div>` : '<div class="task dish">Tasks appear when the workday starts.</div>');
     // powers
     const cd = COOLDOWNS[me.cid] || {}; const pw = $('#powers'); const names = CHARS[me.cid].powers || {};
-    pw.innerHTML = ['F', 'G'].filter((k) => cd[k]).map((k) => { const left = S.me && S.me.cd ? S.me.cd[k] || 0 : 0; return `<div class="pw"><b>[${k}] ${names[k] || ''}</b>${left > 0 ? `<div class="cd">${Math.ceil(left)}</div>` : ''}</div>`; }).join('') + `<div class="pw"><b>[Q] WHISPER</b>no sweatpants please</div>`;
+    pw.innerHTML = ['F', 'G'].filter((k) => cd[k]).map((k) => { const left = S.me && S.me.cd ? S.me.cd[k] || 0 : 0; return `<div class="pw"><b>[${k}] ${names[k] || ''}</b>${left > 0 ? `<div class="cd">${Math.ceil(left)}</div>` : ''}</div>`; }).join('') + (SPECIALS[me.cid] ? `<div class="pw special ${S.me && S.me.charge >= 100 ? 'ready' : ''}"><b>[G] ${SPECIALS[me.cid]}</b>${S.me && S.me.charge >= 100 ? 'READY' : `charging ${S.me ? S.me.charge : 0}%`}<div class="chg" style="width:${S.me ? S.me.charge : 0}%"></div></div>` : '') + `<div class="pw"><b>[Q] WHISPER</b>no sweatpants please</div>`;
     // prompt
     let pr = '';
     if (S.me && S.me.jail) pr = S.me.jail.room === 'fishbowl' ? `IN THE FISHBOWL · ${S.me.jail.left > 0 ? S.me.jail.left + 's' : 'waiting for Suster-Chan'}` : `ONE-ON-ONE · ${S.me.jail.left}s`;
     else if (S.ws) pr = '';
-    else if (S.me && S.me.prog) pr = `DOING EVIL... ${Math.round(S.me.prog.p * 100)}%  (let go of E to look busy)`;
     else {
-      const tk = S.tasks.find((k) => Math.hypot(k.x - local.x, k.y - local.y) < 1.35);
-      if (tk) pr = `HOLD E: ${tk.text}`;
-      else if ((S.phase === 'work' || S.phase === 'finale') && STATIONS.some((s) => s.type === 'S' && Math.hypot(s.x - local.x, s.y - local.y) < 1.35)) pr = 'HOLD E: leave a dirty dish';
-      else if (S.rit && RITUAL.some((r) => Math.hypot(r.x - local.x, r.y - local.y) < 1)) pr = 'HOLD E: free Rocky Bro';
+      const tk = nearestTask();
+      if (minigameOpen()) pr = '';
+      else if (nearRitual() >= 0) pr = 'PRESS E: free Rocky Bro';
+      else if (tk) pr = isBrokenAt(tk.x, tk.y) ? 'BROKEN (sparks). Come back in a minute.' : `PRESS E: ${tk.text}${mgCache[tk.n] ? ' (resume)' : ''}`;
+      else if ((S.phase === 'work' || S.phase === 'finale') && nearSink()) pr = 'PRESS E: leave a dirty dish';
     }
-    if (!pr && (S.phase === 'work' || S.phase === 'finale')) pr = (me.fl & 2) ? 'EVIL MODE: you are glowing. anyone looking can see it.' : '';
+    if (!pr && (S.phase === 'work' || S.phase === 'finale') && !minigameOpen()) pr = (me.fl & 2) ? 'EVIL MODE: you are glowing. anyone looking can see it.' : '';
     $('#prompt').textContent = pr;
     if (!(S.me && S.me.jail) && !$('#hr').classList.contains('hidden') && !S.hr) $('#hr').classList.add('hidden');
     if (S.hr && S.me && !S.me.jail) { $('#hr').classList.add('hidden'); S.hr = null; }
