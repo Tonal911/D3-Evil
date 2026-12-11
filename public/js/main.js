@@ -197,6 +197,7 @@ async function toggleMic() {
 }
 $('#micbtn').onclick = toggleMic;
 $('#helpbtn').onclick = () => $('#help').classList.toggle('hidden');
+$('#swapbtn').onclick = () => { send({ t: 'unpick' }); };
 $('#help').onclick = () => $('#help').classList.add('hidden');
 
 // ------------------------------------------------------------------ lobby UI
@@ -328,7 +329,7 @@ function drawChar(e, t) {
   if (fl & 2048) { ctx.strokeStyle = 'rgba(220,40,40,.8)'; ctx.lineWidth = Z; ctx.strokeRect(sx - 14 * Z, sy - 52 * Z, 28 * Z, 54 * Z); }
   if (fl & 2 && !(fl & 1)) { const g = ctx.createRadialGradient(sx, sy - 22 * Z, 2, sx, sy - 22 * Z, 26 * Z); g.addColorStop(0, 'rgba(255,60,140,.45)'); g.addColorStop(1, 'rgba(255,60,140,0)'); ctx.fillStyle = g; ctx.fillRect(sx - 26 * Z, sy - 50 * Z, 52 * Z, 52 * Z); }
   let sheet = img['c_' + cid];
-  const rageTwitch = cid === 'rager' && ((t + e.id * 777) % 5300) < 95;
+  const rageTwitch = cid === 'rager' && ((t + e.id * 777) % 5300) < 45; // 2-3 frames: blink and you miss it
   if ((fl & 1 || rageTwitch) && img['cp_' + cid]) sheet = img['cp_' + cid];
   if (!sheet) return;
   let col = 0;
@@ -566,6 +567,7 @@ function drawFx(t) {
       case 'deck': { const e = S.ents.get(f.id); if (e && k < 0.95) { const [ex, ey] = W2S(e.x, e.y); item('deck', ex, ey - 62 * Z, 1.6); drawText(`slide ${1 + Math.floor(k * 40)}/40`, ex, ey - 76 * Z, '#9fe8e0', 6); } f.dur = 7000; break; }
       case 'done': drawText('+EVIL', px, py - 20 * Z - k * 30 * Z, '#7cf29b', 9); break;
       case 'seed': item('seed', px, py - 30 * Z - k * 10 * Z, 1); break;
+      case 'tinny': { const e = S.ents.get(f.id); if (e) { const [ex, ey] = W2S(e.x, e.y); item('note', ex + 10 * Z + Math.sin(k * 8) * 4 * Z, ey - 46 * Z - k * 16 * Z, 0.5); } break; }
       case 'sing': case 'laugh': { const e = S.ents.get(f.id); if (e) { const [ex, ey] = W2S(e.x, e.y); for (let i = 0; i < 3; i++) item('note', ex + Math.sin(k * 6 + i * 2) * 14 * Z, ey - 50 * Z - (k * 30 + i * 10) * Z, 0.8); } break; }
       case 'aura': { ctx.strokeStyle = `rgba(255,230,140,${1 - k})`; ctx.lineWidth = 3 * Z; ctx.beginPath(); ctx.arc(px, py - 10 * Z, k * 5 * TILE * Z, 0, Math.PI * 2); ctx.stroke(); break; }
       case 'hit': case 'bonk': drawText(f.fx === 'bonk' ? 'BONK' : 'POW', px, py - 40 * Z - k * 10 * Z, '#fff', 9); break;
@@ -602,6 +604,7 @@ function drawHUD(t) {
       else if ((S.phase === 'work' || S.phase === 'finale') && STATIONS.some((s) => s.type === 'S' && Math.hypot(s.x - local.x, s.y - local.y) < 1.35)) pr = 'HOLD E: leave a dirty dish';
       else if (S.rit && RITUAL.some((r) => Math.hypot(r.x - local.x, r.y - local.y) < 1)) pr = 'HOLD E: free Rocky Bro';
     }
+    if (!pr && (S.phase === 'work' || S.phase === 'finale')) pr = (me.fl & 2) ? 'EVIL MODE: you are glowing. anyone looking can see it.' : '';
     $('#prompt').textContent = pr;
     if (!(S.me && S.me.jail) && !$('#hr').classList.contains('hidden') && !S.hr) $('#hr').classList.add('hidden');
     if (S.hr && S.me && !S.me.jail) { $('#hr').classList.add('hidden'); S.hr = null; }

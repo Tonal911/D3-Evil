@@ -35,7 +35,7 @@ export class GameRoom extends DurableObject {
     this.ritual = [0, 0, 0]; this.strikes = []; this.cageOpen = false; this.result = null;
     this.workshop = null; this.nextWorkshop = rnd(140, 220); this.workshopsLeft = 2;
     this.nextOneOnOne = rnd(90, 130); this.nextDishCheck = 20; this.seedSabotagedUntil = 0;
-    this.now = 0; this.tick = 0; this.tasksDirty = true;
+    this.now = 0; this.tick = 0; this.tasksDirty = true; this.caterpillar = null;
     if (first || !this.ents) this.spawnAll();
     else for (const e of this.ents.values()) this.resetEntity(e);
   }
@@ -214,6 +214,7 @@ export class GameRoom extends DurableObject {
     this.updateProjectiles(dt);
     if (this.tick % 2 === 0 && (this.phase === 'work' || this.phase === 'finale')) this.detect();
     if (this.caterpillar) this.updateCaterpillar(dt);
+    if (this.tick % 40 === 0 && (this.phase === 'work' || this.phase === 'finale')) this.susterTips();
     if (this.phase === 'finale') this.updateFinale(dt);
   }
 
@@ -254,7 +255,7 @@ export class GameRoom extends DurableObject {
   }
 
   doTask(e, dt) {
-    const mult = (EVIL_MULT[e.cid] || 1) * (e.ctrl === 'ai' ? 0.35 : 1) * (this.docBuff(e) ? 1.5 : 1);
+    const mult = (EVIL_MULT[e.cid] || 1) * (e.ctrl === 'ai' ? 0.3 : 1) * (this.docBuff(e) ? 1.5 : 1);
     if (this.phase === 'finale') {
       for (let i = 0; i < 3; i++) if (this.ritual[i] < 8 && Math.hypot(e.x - RITUAL[i].x, e.y - RITUAL[i].y) < 1.0) {
         this.ritual[i] = Math.min(8, this.ritual[i] + dt * mult); e.prog = { n: -1 - i, p: this.ritual[i] / 8 };
@@ -302,6 +303,20 @@ export class GameRoom extends DurableObject {
     let best = null, bd = 1e9;
     for (const e of this.ents.values()) if (e.kind === 'fac' && e !== exclude && this.now > e.stunUntil && e.ai.s !== 'hr') { const d = dist(e, p); if (d < bd) { bd = d; best = e; } }
     return best;
+  }
+
+  susterTips() {
+    const s = this.byCid('suster'); if (!s || s.ctrl !== 'ai' || s.jail) return;
+    for (const r of this.ents.values()) {
+      if (r.kind !== 'res' || r.ctrl !== 'human' || r.mode !== 'evil' || r.jail || this.now < (r.tipCd || 0)) continue;
+      let best = null, bd = 8;
+      for (const f of this.ents.values()) if (f.kind === 'fac' && dist(f, r) < bd) { bd = dist(f, r); best = f; }
+      if (!best) continue;
+      r.tipCd = this.now + 12;
+      const dx = best.x - r.x, dy = best.y - r.y;
+      const dir = (Math.abs(dy) > Math.abs(dx) * 0.5 ? (dy < 0 ? 'north' : 'south') : '') + (Math.abs(dx) > Math.abs(dy) * 0.5 ? (dx < 0 ? 'west' : 'east') : '');
+      this.send(r.owner, { t: 'toast', text: `Suster-Chan (psst): ${CHARS[best.cid].name} is ${bd.toFixed(0)} tiles ${dir} of you.`, kind: 'good' });
+    }
   }
 
   // ---------------------------------------------------------------- detection
@@ -774,8 +789,9 @@ export class GameRoom extends DurableObject {
       }
     }
     // quirks
+    if (e.cid === 'va' && Math.random() < dt / 9) { this.say(e, pick(LINES.va)); if (Math.random() < 0.3) this.ev({ k: 'fx', fx: 'laugh', id: e.id }); }
     if (Math.random() < dt / 14) {
-      const q = { mama: LINES.mama, va: LINES.va, wiggler: LINES.wiggler, jeffonica: LINES.jeffonica, doc: LINES.doc, rager: LINES.rager, sniper: LINES.sniper, jackie: LINES.jackie, batman: LINES.batman }[e.cid];
+      const q = { mama: LINES.mama, wiggler: LINES.wiggler, jeffonica: LINES.jeffonica, doc: LINES.doc, rager: LINES.rager, sniper: LINES.sniper, jackie: LINES.jackie, batman: LINES.batman }[e.cid];
       if (q) this.say(e, pick(q), e.cid === 'jeffonica' ? 'sing' : 'say');
       if (e.cid === 'batman' && Math.random() < 0.5) { e.tiny = this.now + 5; this.say(e, 'Bat.'); }
     }
@@ -846,7 +862,7 @@ export class GameRoom extends DurableObject {
     const a = e.ai;
     if (e.cid === 'coffeegirl') {
       e.moving = false; e.dir = a.flip ? 2 : 1;
-      if (this.now > (a.t || 0)) { a.t = this.now + rnd(3, 6); a.flip = !a.flip; if (Math.random() < 0.6) this.say(e, pick(LINES.coffeegirl)); }
+      if (this.now > (a.t || 0)) { a.t = this.now + rnd(3, 6); a.flip = !a.flip; if (Math.random() < 0.6) this.say(e, pick(LINES.coffeegirl)); this.ev({ k: 'fx', fx: 'tinny', id: e.id }); }
       return;
     }
     if (e.cid === 'sugarjeff') {
@@ -862,7 +878,7 @@ export class GameRoom extends DurableObject {
       if (dist(e, l) > 4) { e.x = l.x; e.y = l.y; }
       return;
     }
-    if (e.cid === 'deadwife' && Math.random() < dt / 35) this.say(e, pick(LINES.deadwife));
+    if (e.cid === 'deadwife' && Math.random() < dt / 80) this.say(e, pick(LINES.deadwife));
     if (e.cid === 'seedguy') {
       if (this.now < this.seedSabotagedUntil) { if (Math.random() < dt / 8) this.say(e, pick(['my seeds...', 'who DID this', '*sulks*'])); return this.aiWander(e, dt, 0.4); }
       if (a.s === 'seed') {
@@ -885,7 +901,7 @@ export class GameRoom extends DurableObject {
       if (a.s === 'go') { if (this.walkPath(e, SPEED * 0.55, dt)) e.ai = { s: 'sit', t: this.now + rnd(20, 70) }; return; }
       if (a.s === 'sit') {
         e.moving = false; e.dir = 3;
-        if (Math.random() < dt / 40) this.say(e, pick(LINES.staff));
+        if (Math.random() < dt / 40) this.say(e, Math.random() < 0.4 ? pick([`${e.startup} is pivoting again.`, `${e.startup} all-hands in 5.`, `we're ${e.startup}, we're hiring`, `${e.startup} just raised a pre-seed`]) : pick(LINES.staff));
         if (this.now > a.t) { const s = pick(this.stations.filter((q) => 'CRwFS'.includes(q.type))); e.ai = { s: 'errand', t: this.now + 25 }; this.goto(e, { x: s.sx, y: s.sy }); }
         return;
       }
