@@ -185,9 +185,10 @@ export const MINIGAMES = {
   // special-purpose
   dish:         { client: 'The Office', title: 'Leave a Dirty Dish', st: 'S', gain: 1, min: 1.5, infinite: true },
   ritual:       { client: 'Rocky Bro', title: 'Free Rocky Bro', st: '*', gain: 0, min: 4 },
+  spaghetti:    { client: 'Monday Team Building', title: 'Spaghetti Tower', st: '*', gain: 0, min: 0 },
   notes:        { client: 'Workshop', title: 'Pass Evil Notes Under the Table', st: '*', gain: 0, min: 0 },
 };
-export const TASK_POOL = Object.keys(MINIGAMES).filter((k) => !['dish', 'ritual', 'notes'].includes(k));
+export const TASK_POOL = Object.keys(MINIGAMES).filter((k) => !['dish', 'ritual', 'notes', 'spaghetti'].includes(k));
 // server task defs (AI coworkers still 'hold' for dur seconds; humans play the minigame)
 export const TASKS = TASK_POOL.map((id) => ({ id, mg: id, client: MINIGAMES[id].client, text: MINIGAMES[id].title, st: MINIGAMES[id].st, dur: MINIGAMES[id].min * 2, gain: MINIGAMES[id].gain, special: MINIGAMES[id].client === 'Seed Guy' ? 'seed' : undefined }));
 export const DISH = { id: 'dish', mg: 'dish', client: 'The Office', text: 'Leave a dirty dish in the sink', st: 'S', dur: 1.6, gain: 1, infinite: true };

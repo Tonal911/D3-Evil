@@ -24,11 +24,13 @@ export class GameRoom extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       const w = await ctx.storage.get('week');
       if (w) this.week = Object.assign(this.newWeek(), w);
+      if (!this.week.pods) this.week.pods = this.makePods();
       this.reset(true);
     });
   }
 
-  newWeek(diff, extra = {}) { return { day: 1, meter: 0, dishes: 0, log: [], diff: diff || (this.week && this.week.diff) || 'medium', stats: {}, num: 1, level: 0, onboarding: false, ...extra }; }
+  makePods() { const r = [...PLAYABLE, 'batman'].sort(() => Math.random() - 0.5); const pods = []; for (let i = 0; i < r.length; i += 4) pods.push(r.slice(i, i + 4)); if (pods.length > 1 && pods[pods.length - 1].length < 2) pods[pods.length - 2].push(...pods.pop()); return pods; }
+  newWeek(diff, extra = {}) { return { pods: this.makePods(), day: 1, meter: 0, dishes: 0, log: [], diff: diff || (this.week && this.week.diff) || 'medium', stats: {}, num: 1, level: 0, onboarding: false, ...extra }; }
   get E() { return ESCALATE(this.week.level || 0); }
   get D() { return DIFFICULTY[this.week.diff] || DIFFICULTY.medium; }
   stat(e, k, v = 1) { if (e.kind !== 'res') return; const s = (this.week.stats[e.cid] ||= { tasks: 0, evil: 0, dishes: 0, fishbowl: 0, spotted: 0, powers: 0, whispers: 0, workSec: 0, evilSec: 0 }); s[k] = Math.round(((s[k] || 0) + v) * 100) / 100; }
@@ -43,9 +45,9 @@ export class GameRoom extends DurableObject {
     this.phase = 'lobby'; this.phaseUntil = 0;
     this.day = 0; this.meter = this.week ? this.week.meter : 0; this.dishes = this.week ? this.week.dishes : 0; this.dayStartMeter = this.meter; this.caughtToday = 0; this.tasks = []; this.taskSeq = 0;
     this.smokes = []; this.projectiles = []; this.pending = []; this.events = [];
-    this.ritual = [0, 0, 0]; this.strikes = []; this.cageOpen = false; this.result = null;
+    this.ritual = [0, 0, 0]; this.team = { stage: 0, need: 6, cur: null, next: 0 }; this.strikes = []; this.cageOpen = false; this.result = null;
     this.stress = 0; this.stressDebt = 0; this.boloUntil = 0; this.broken = new Map(); this.alarmUntil = 0; this.ballad = null; this.lastStressL = 0;
-    this.flap = null; this.onboard = null; this.workshop = null; this.nextWorkshop = rnd(100, 180); this.workshopsLeft = 2;
+    this.flap = null; this.onboard = null; this.checkin = null; this.workshop = null; this.nextWorkshop = rnd(100, 180); this.workshopsLeft = 2;
     this.nextOneOnOne = rnd(90, 130); this.nextDishCheck = 20; this.seedSabotagedUntil = 0;
     this.now = 0; this.tick = 0; this.tasksDirty = true; this.caterpillar = null;
     if (first || !this.ents) this.spawnAll();
@@ -140,6 +142,9 @@ export class GameRoom extends DurableObject {
       case 'start': if (this.phase === 'lobby') this.startDay(); break;
       case 'resetweek': this.resetWeek(); break;
       case 'nod': if (me) this.nod(me); break;
+      case 'rune': if (me) this.rune(me, String(m.k)); break;
+      case 'clap': if (me && this.checkin && this.checkin.clapAt && !this.checkin.claps.has(me.id)) { this.checkin.claps.set(me.id, Math.max(-2000, Math.min(2000, +m.off || 0))); this.say(me, '*CLAP*'); } break;
+      case 'tb': if (me && this.checkin && this.checkin.tbUntil) this.checkin.tb.set(me.id, Math.max(0, Math.min(20, m.score | 0))); break;
       case 'difficulty': if (this.phase === 'lobby' && DIFFICULTY[m.v]) { this.week.diff = m.v; this.saveWeek(); this.toast(`Difficulty: ${DIFFICULTY[m.v].label} (${DIFFICULTY[m.v].blurb})`); this.sendRoster(); } break;
       case 'in': if (me && me.ctrl === 'human') this.onInput(me, m); break;
       case 'power': if (me) { if (m.k === 'G') this.useSpecial(me, m.ax); else this.usePower(me, m.k, m.ax, m.ay); } break;
@@ -163,7 +168,7 @@ export class GameRoom extends DurableObject {
     e.hold = !!m.hold; e.aim = typeof m.aim === 'number' ? m.aim : null;
   }
 
-  isLocked(e) { return this.now < e.stunUntil || !!e.jail || e.hidden || ((this.workshop || this.flap || this.onboard || this.now < this.alarmUntil) && e.kind === 'res' && !e.jail); }
+  isLocked(e) { return this.now < e.stunUntil || !!e.jail || e.hidden || ((this.workshop || this.flap || this.onboard || this.checkin || this.now < this.alarmUntil) && e.kind === 'res' && !e.jail); }
 
   debug(me, m) {
     if (m.cmd === 'meter') this.meter = +m.v;
@@ -183,17 +188,92 @@ export class GameRoom extends DurableObject {
   // ---------------------------------------------------------------- phases
   startDay() {
     this.reset();
-    this.phase = 'briefing'; this.phaseUntil = this.now + 10; this.day = 0;
+    this.phase = 'briefing'; this.day = 0;
     for (let i = 0; i < 5; i++) this.newTask();
-    const spots = this.briefingSpots();
-    for (const e of this.ents.values()) if (e.kind === 'res') { const s = spots.shift(); this.teleport(e, s.x, s.y); e.dir = 3; }
-    const front = [{ x: 4.5, y: 44.5 }, { x: 6.5, y: 44.5 }, { x: 8.5, y: 44.5 }, { x: 10.5, y: 44.5 }, { x: 12.5, y: 44.5 }];
-    for (const cid of ['baldcap', 'dogmom', 'paperbros', 'chickenmag', 'labaddie']) { const e = [...this.ents.values()].find((x) => x.cid === cid); const s = front.shift(); this.teleport(e, s.x, s.y); e.dir = 0; e.ai = { s: 'hold', t: this.now + 10 }; }
-    this.toast(`${DAY_LONG[this.week.day - 1].toUpperCase()} (day ${this.week.day}/${WEEK_DAYS}) BRIEFING. Evil meter at ${Math.floor(this.meter)}%. ${this.week.day === WEEK_DAYS ? 'FRIDAY. LAST CHANCE TO FREE ROCKY BRO.' : 'Pretend to care. Do evil. Free Rocky Bro.'}`, 'big');
+    this.seatPods();
+    const monday = this.week.day === 1;
+    const host = this.byCid(pick(['wgj', 'labaddie', 'god']));
+    this.teleport(host, 12.5, 43.6); host.dir = 0; host.ai = { s: 'hold', t: this.now + 999 };
+    this.checkin = { monday, host: host.id, step: 0, t0: this.now, next: this.now + 2.5, claps: new Map(), round: 0, tb: new Map(), bump: 0 };
+    this.phaseUntil = this.now + (monday ? 62 : 13);
+    this.toast(`${DAY_LONG[this.week.day - 1].toUpperCase()} (day ${this.week.day}/${WEEK_DAYS}). ${monday ? 'Monday TEAM-BUILDING CHECK-IN with your pod (one hour).' : 'Morning check-in with your pod.'} Evil meter at ${Math.floor(this.meter)}%.${this.week.day === WEEK_DAYS ? ' FRIDAY. LAST CHANCE TO FREE ROCKY BRO.' : ''}`, 'big');
     this.ev({ k: 'phase', phase: 'briefing', layout: this.layout });
+    this.ev({ k: 'checkin', on: true, monday, pods: this.week.pods });
     this.sendRoster();
   }
 
+  // everyone sits with their weekly pod around a table in the briefing room
+  seatPods() {
+    const tables = TABLE_LAYOUTS[this.layout].tables;
+    const used = new Set(); const seatsFor = (tb) => {
+      const [tx, ty, w, h] = tb, out = [];
+      for (let y = ty - 1; y <= ty + h; y++) for (let x = tx - 1; x <= tx + w; x++) {
+        const edge = y === ty - 1 || y === ty + h || x === tx - 1 || x === tx + w; const corner = (x === tx - 1 || x === tx + w) && (y === ty - 1 || y === ty + h);
+        if (edge && !corner && !blocked(this.grid, x + 0.5, y + 0.5) && !used.has(x + ',' + y)) out.push({ x: x + 0.5, y: y + 0.5, k: x + ',' + y, face: y === ty - 1 ? 0 : y === ty + h ? 3 : x === tx - 1 ? 2 : 1 });
+      }
+      return out;
+    };
+    let ti = 0; const spare = this.briefingSpots();
+    for (const pod of this.week.pods) {
+      let seats = [];
+      while (seats.length < pod.length && ti < tables.length * 3) { seats = seats.concat(seatsFor(tables[ti % tables.length])); if (seats.length < pod.length) ti++; }
+      ti++;
+      pod.forEach((cid, i) => { const e = this.byCid(cid); if (!e) return; const st = seats[i] || spare.shift(); if (seats[i]) used.add(st.k); this.teleport(e, st.x, st.y); e.dir = st.face ?? 3; e.hold = false; this.closeMg(e); });
+    }
+  }
+
+  podOf(cid) { return this.week.pods.findIndex((p) => p.includes(cid)); }
+
+  updateCheckin() {
+    const c = this.checkin; const host = this.ents.get(c.host);
+    for (const e of this.ents.values()) if (e.kind === 'res') { e.moving = false; }
+    if (!c.monday) {
+      if (c.step === 0 && this.now > c.next) { this.say(host, pick(["Good morning, leaders! Quick check-in: how is everyone SHOWING UP today?", 'Check-in time! One word for your energy. Go.', "Let's hold space for a quick check-in."]), 'shout'); c.step = 1; c.next = this.now + 5; }
+      else if (c.step === 1 && this.now > c.next) { for (const e of this.ents.values()) if (e.kind === 'res' && e.ctrl === 'ai' && Math.random() < 0.5) this.say(e, e.cid === 'bolo' ? '.' : pick(['Grounded.', 'Aligned.', 'Caffeinated.', 'Evil. I mean, fine.', 'Present.'])); c.step = 2; c.next = this.now + 4; }
+      else if (c.step === 2 && this.now > c.next) { this.say(host, 'Love that. Go be leaders.'); host.ai = { s: 'investigate', to: { x: 12.5, y: 40.5 }, path: null, t: this.now + 10 }; c.step = 3; }
+      return;
+    }
+    // MONDAY: one hour of team building. 1) synchronized clap x3  2) spaghetti tower
+    if (c.step === 0 && this.now > c.next) { this.say(host, "Welcome to Monday! Team building hour. First: the SYNC CLAP. Everyone in your pod claps at EXACTLY the same time.", 'shout'); c.step = 1; c.next = this.now + 5; }
+    else if (c.step === 1 && this.now > c.next) {
+      if (c.round > 0) this.scoreClap();
+      if (c.round >= 3) { c.step = 2; c.next = this.now + 2; return; }
+      c.round++; c.claps = new Map(); c.clapAt = this.now + 3;
+      this.ev({ k: 'clapcue', in: 3000, round: c.round });
+      for (const e of this.ents.values()) if (e.kind === 'res' && e.ctrl === 'ai') c.claps.set(e.id, (Math.random() + Math.random() - 1) * (e.cid === 'jeffonica' ? 400 : 180));
+      c.next = this.now + 5;
+    }
+    else if (c.step === 2 && this.now > c.next) {
+      this.say(host, 'Now: SPAGHETTI TOWER. Tallest tower per pod wins. Marshmallow on top. Collaborate!', 'shout');
+      this.ev({ k: 'tbgame', game: 'spaghetti' }); c.tbUntil = this.now + 28;
+      for (const e of this.ents.values()) if (e.kind === 'res' && e.ctrl === 'ai') c.tb.set(e.id, 2 + ((Math.random() * 6) | 0));
+      c.step = 3;
+    }
+    else if (c.step === 3 && this.now > c.tbUntil) {
+      this.ev({ k: 'tbgame', game: null });
+      const res = this.week.pods.map((pod, i) => { const hs = pod.map((cid) => { const e = this.byCid(cid); return c.tb.has(e.id) ? c.tb.get(e.id) : (e.ctrl === 'human' ? -1 : 0); }); return { i, h: hs.filter((v) => v > 0).reduce((a, b) => a + b, 0), lazy: hs.filter((v) => v < 0).length }; });
+      for (const r of res) { c.bump += r.lazy * 9; }
+      const best = res.slice().sort((a, b) => b.h - a.h)[0];
+      this.toast(`Spaghetti towers: ${res.map((r) => `Pod ${r.i + 1}: ${r.h} layers`).join(' · ')}. Pod ${best.i + 1} wins. They get nothing.`, 'info');
+      if (c.bump > 0) { this.toast(`The facilitators are CONCERNED about your commitment to team building. (office stress +${c.bump})`, 'warn'); this.bumpStress(c.bump); this.say(host, "I'm noticing some... low engagement.", 'shout'); }
+      else this.say(host, 'Beautiful synergy. Truly. Go forth.');
+      host.ai = { s: 'investigate', to: { x: 12.5, y: 40.5 }, path: null, t: this.now + 10 };
+      c.step = 4; this.phaseUntil = Math.min(this.phaseUntil, this.now + 3);
+    }
+  }
+
+  scoreClap() {
+    const c = this.checkin; let msgs = [];
+    this.week.pods.forEach((pod, i) => {
+      const offs = []; let lazy = 0;
+      for (const cid of pod) { const e = this.byCid(cid); if (c.claps.has(e.id)) offs.push(c.claps.get(e.id)); else if (e.ctrl === 'human') lazy++; }
+      const spread = offs.length ? Math.max(...offs) - Math.min(...offs) : 9999;
+      const grade = lazy ? 'someone didn\'t clap' : spread < 120 ? 'PERFECT' : spread < 300 ? 'okay' : 'chaos';
+      c.bump += lazy * 6 + (grade === 'chaos' ? 3 : 0);
+      msgs.push(`Pod ${i + 1}: ${grade}`);
+    });
+    this.ev({ k: 'fx', fx: 'applause', x: 8.5, y: 52 }); this.toast(`CLAP ${c.round}: ${msgs.join(' · ')}`, 'info');
+  }
   briefingSpots() {
     const out = []; const a = AREAS.briefing;
     for (let y = a[1] + 2; y <= a[3]; y++) for (let x = a[0]; x <= a[2]; x++) if (!blocked(this.grid, x + 0.5, y + 0.5)) out.push({ x: x + 0.5, y: y + 0.5 });
@@ -220,7 +300,12 @@ export class GameRoom extends DurableObject {
   }
 
   update(dt) {
+    if (this.phase === 'briefing' && this.checkin) this.updateCheckin();
     if (this.phase === 'briefing' && this.now > this.phaseUntil) {
+      const mon = this.checkin && this.checkin.monday;
+      this.checkin = null; this.ev({ k: 'checkin', on: false });
+      for (const e of this.ents.values()) if (e.kind === 'fac' && e.ai.s === 'hold') e.ai = { s: 'idle', t: 0 };
+      if (mon) this.day = DAY_SECONDS / 8;   // the team-building hour is gone
       this.phase = 'work'; this.ev({ k: 'phase', phase: 'work' });
       if (this.week.day === 1 && this.week.onboarding) this.startOnboarding();
       else this.toast(`${DAY_LONG[this.week.day - 1]}, 9:00am. Look busy.`, 'big');
@@ -245,7 +330,7 @@ export class GameRoom extends DurableObject {
     if (this.tick % 2 === 0 && (this.phase === 'work' || this.phase === 'finale')) this.detect();
     if (this.caterpillar) this.updateCaterpillar(dt);
     if (this.tick % 40 === 0 && (this.phase === 'work' || this.phase === 'finale')) this.susterTips();
-    if (this.phase === 'finale') this.updateFinale(dt);
+    if (this.phase === 'finale') { this.updateFinale(dt); this.updateTeamRitual(dt); }
   }
 
   events_work(dt) {
@@ -296,8 +381,7 @@ export class GameRoom extends DurableObject {
     if (this.phase === 'finale') {
       for (let i = 0; i < 3; i++) if (this.ritual[i] < 8 && Math.hypot(e.x - RITUAL[i].x, e.y - RITUAL[i].y) < 1.0) {
         this.ritual[i] = Math.min(8, this.ritual[i] + dt * mult); e.prog = { n: -1 - i, p: this.ritual[i] / 8 };
-        if (this.ritual.every((r) => r >= 8)) this.endDay(true);
-        return true;
+        return true;   // AI just crowds the cage; only players can free Rocky Bro
       }
     }
     if (this.phase !== 'work' && this.phase !== 'finale') return false;
@@ -620,6 +704,7 @@ export class GameRoom extends DurableObject {
 
   catch_(f, r) {
     if (this.now < this.boloUntil) return;
+    if (r.cid === 'suster') { this.say(f, "Oh. Suster. You're staff. Carry on."); f.ai = { s: 'idle', t: this.now + 2 }; return; }
     this.bumpStress(3);
     if (r.cid === 'mama' && Math.random() < 0.05) {
       this.ev({ k: 'fx', fx: 'twinkle', x: r.x, y: r.y }); this.say(r, '✨ granddaughter twinkle ✨'); this.say(f, 'Aww. Okay, go.');
@@ -630,7 +715,7 @@ export class GameRoom extends DurableObject {
       r.shadowUntil = this.now + 20; f.ai = { s: 'shadow', target: r.id, until: this.now + 20 };
       this.toast('Papa is being SHADOWED. Stay away from Papa.', 'warn'); return;
     }
-    let base = 30;
+    let base = this.phase === 'finale' ? 14 : 30;
     const papa = this.byCid('papa'); if (papa && dist(papa, r) < 4) { base += 15; this.toast(`${CHARS[r.cid].name} caught near Papa: guilt by association (+15s)`, 'warn'); }
     if (f.cid === 'god') { base *= 2; this.ev({ k: 'fx', fx: 'lightning', x: r.x, y: r.y }); this.say(f, pick(LINES.godcatch), 'shout'); }
     if (f.cid === 'wgj') {
@@ -643,6 +728,7 @@ export class GameRoom extends DurableObject {
 
   jail(r, secs, room = 'fishbowl') {
     if (this.now < this.boloUntil) return;
+    if (r.cid === 'suster' && room === 'fishbowl') return;
     if (this.now < (r.incarnateUntil || 0)) secs *= 2;
     this.closeMg(r);
     const spot = room === 'fishbowl' ? FISHBOWL_IN : QUIET_IN;
@@ -935,13 +1021,38 @@ export class GameRoom extends DurableObject {
 
   startFinale() {
     this.phase = 'finale'; this.meter = METER_GOAL;
-    this.toast('EVIL METER FULL. FREE ROCKY BRO! Press E on the 3 glowing circles by the cage. God is in GOD MODE.', 'big');
+    this.toast('EVIL METER FULL. FREE ROCKY BRO! EVERY player not in the Fishbowl must come to the cage and hit the runes TOGETHER. God is in GOD MODE.', 'big');
     this.ev({ k: 'phase', phase: 'finale' });
     if (!this.caterpillar) this.releaseCaterpillar();
     Object.assign(this.caterpillar, { boss: true, x: 24.5, y: 10.5, path: null, t: 0 });
     const g = this.byCid('god'); g.powerUntil = this.now + 9999; g.ai = { s: 'godmode', t: this.now + 2 }; this.teleport(g, 21.5, 10.5);
     this.say(g, 'SO. You want the rock.', 'shout');
     this.sendRoster();
+  }
+
+  // FREE ROCKY BRO is a team effort: every player not in the Fishbowl must be at the cage and hit the same rune together.
+  updateTeamRitual(dt) {
+    const T = this.team, C = { x: 26.5, y: 9.8 };
+    const required = [...this.ents.values()].filter((e) => e.kind === 'res' && e.ctrl === 'human' && !e.jail && !e.hidden);
+    const present = required.filter((e) => dist(e, C) < 2.6);
+    T.required = required.map((e) => e.id); T.present = present.map((e) => e.id);
+    this.stress = Math.min(100, this.stress + dt * 1.6);            // the closer to freedom, the more frantic they get
+    if (!required.length || present.length < required.length) { T.cur = null; return; }
+    if (T.cur && this.now > T.cur.until) {
+      const ok = required.every((e) => T.cur.hits.has(e.id)) && !T.cur.miss;
+      if (ok) { T.stage++; this.ev({ k: 'fx', fx: 'done', x: C.x, y: C.y - 1 }); if (T.stage >= T.need) { this.endDay(true); return; } }
+      else { T.stage = Math.max(0, T.stage - 1); this.bumpStress(6); this.ev({ k: 'fx', fx: 'bonk', x: C.x, y: C.y - 1 }); }
+      T.cur = null; T.next = this.now + 0.6;
+    }
+    if (!T.cur && this.now > T.next) {
+      const win = Math.max(0.9, 1.7 - T.stage * 0.12);
+      T.cur = { rune: pick(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']), until: this.now + win, win, hits: new Set(), miss: false };
+    }
+  }
+
+  rune(e, k) {
+    const T = this.team; if (this.phase !== 'finale' || !T.cur || !T.present || !T.present.includes(e.id)) return;
+    if (k === T.cur.rune) T.cur.hits.add(e.id); else { T.cur.miss = true; this.say(e, 'oops'); }
   }
 
   updateFinale() {
@@ -1108,7 +1219,8 @@ export class GameRoom extends DurableObject {
 
   aiRes(e, dt) {
     const a = e.ai;
-    if (this.phase === 'lobby' || this.phase === 'end' || this.phase === 'briefing') { e.hold = false; return this.aiWander(e, dt, 0.5); }
+    if (this.phase === 'briefing') { e.hold = false; e.moving = false; return; }
+    if (this.phase === 'lobby' || this.phase === 'end') { e.hold = false; return this.aiWander(e, dt, 0.5); }
     if (this.onboard && this.onboard.nod && !this.onboard.nodded.has(e.id) && Math.random() < dt * 1.5) this.nod(e);
     if (this.workshop || this.flap || this.onboard) { e.hold = false; e.moving = false; return; }
     // AI Suster-Chan: the one who frees people from the Fishbowl
@@ -1288,10 +1400,10 @@ export class GameRoom extends DurableObject {
       ents.push([e.id, e.cid, Math.round(e.x * 100), Math.round(e.y * 100), e.dir, e.anim, fl, Math.round((e.fa || 0) * 100), e.fp]);
     }
     const snap = {
-      t: 's', ph: this.phase, day: Math.round(this.day), wd: this.week.day, cr: this.D.cone + this.E.cone, chf: CONE_HALF + this.E.half, fl: this.flap ? 1 : 0, st: Math.round(this.stress), bolo: Math.max(0, Math.round((this.boloUntil - this.now) * 10) / 10), br: [...this.broken].filter(([, u]) => u > this.now).map(([k]) => k), ob: this.onboard ? { cid: this.onboard.cid, nod: !!this.onboard.nod } : null, m: Math.round(this.meter * 10) / 10, dishes: this.dishes, ents,
+      t: 's', ph: this.phase, day: Math.round(this.day), wd: this.week.day, cr: this.D.cone + this.E.cone, chf: CONE_HALF + this.E.half, fl: this.flap ? 1 : 0, st: Math.round(this.stress), bolo: Math.max(0, Math.round((this.boloUntil - this.now) * 10) / 10), br: [...this.broken].filter(([, u]) => u > this.now).map(([k]) => k), ci: this.checkin ? { monday: this.checkin.monday, step: this.checkin.step, round: this.checkin.round } : null, ob: this.onboard ? { cid: this.onboard.cid, nod: !!this.onboard.nod } : null, m: Math.round(this.meter * 10) / 10, dishes: this.dishes, ents,
       sm: this.smokes.map((s) => [Math.round(s.x * 10), Math.round(s.y * 10), s.r]), pr: this.projectiles.map((p) => [p.kind, Math.round(p.x * 100), Math.round(p.y * 100)]),
       cat: this.caterpillar ? [Math.round(this.caterpillar.x * 100), Math.round(this.caterpillar.y * 100), this.caterpillar.dir || 0, this.caterpillar.boss ? 1 : 0, this.now < this.caterpillar.stunUntil ? 1 : 0] : null,
-      rit: this.phase === 'finale' ? this.ritual.map((r) => Math.round(r * 10) / 10) : null, cage: this.cageOpen ? 1 : 0,
+      rit: this.phase === 'finale' ? { stage: this.team.stage, need: this.team.need, rune: this.team.cur ? this.team.cur.rune : null, left: this.team.cur ? Math.max(0, Math.round((this.team.cur.until - this.now) * 1000)) : 0, win: this.team.cur ? this.team.cur.win : 1, req: this.team.required || [], pres: this.team.present || [], hits: this.team.cur ? [...this.team.cur.hits] : [] } : null, cage: this.cageOpen ? 1 : 0,
       ws: this.workshop ? { topic: this.workshop.topic, facing: this.workshop.facing, warn: this.workshop.warn, left: Math.round(this.workshop.until - this.now) } : null,
       ev: this.events, lay: this.layout,
     };

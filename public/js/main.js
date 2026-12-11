@@ -82,7 +82,7 @@ function onSnap(m) {
   S.snaps.push({ t: now, ents: m.ents }); if (S.snaps.length > 6) S.snaps.shift();
   if (m.ph !== S.phase) { S.phase = m.ph; }
   if (m.lay !== undefined && m.lay !== S.layout) setLayout(m.lay);
-  S.meter = m.m; S.day = m.day; S.wd = m.wd || 1; S.cr = m.cr || CONE_RANGE; S.flapOn = m.fl; S.stress = m.st || 0; S.bolo = m.bolo || 0; S.broken = m.br || []; S.chf = m.chf || CONE_HALF; S.ob = m.ob || null; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
+  S.meter = m.m; S.day = m.day; S.wd = m.wd || 1; S.cr = m.cr || CONE_RANGE; S.flapOn = m.fl; S.stress = m.st || 0; S.bolo = m.bolo || 0; S.broken = m.br || []; S.chf = m.chf || CONE_HALF; S.ob = m.ob || null; S.ci = m.ci || null; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
   if (m.tasks) S.tasks = m.tasks;
   S.me = m.me || null;
   for (const e of m.ents) {
@@ -135,6 +135,9 @@ function onEvent(ev) {
     }
     case 'bolo': sfx.boom(); shake(14); break;
     case 'stress': sfx.alert(); break;
+    case 'checkin': if (ev.on) { S.pods = ev.pods; sfx.workshop(); } break;
+    case 'clapcue': { const at = performance.now() + ev.in; clapCue = at; S.clapShow = { at, round: ev.round }; setTimeout(() => { if (clapCue === at) setTimeout(() => { if (clapCue === at) clapCue = null; }, 1500); }, ev.in); break; }
+    case 'tbgame': if (ev.game) startMg(ev.game, { kind: 'tb' }, null, { report: (score) => send({ t: 'tb', score }) }); else closeMinigame('server'); break;
     case 'nod': sfx.alert(); toast('"...right?" NOD! (SPACE)', 'big'); break;
     case 'onboard': if (ev.on) sfx.workshop(); break;
     case 'flap': if (ev.on) showFlap(ev.data); else $('#flap').classList.add('hidden'); break;
@@ -191,6 +194,7 @@ addEventListener('keydown', (e) => {
     if (k === 'q') send({ t: 'whisper' });
     if (k === 'e') openNearestMinigame();
     if (k === ' ' && S.ob) { send({ t: 'nod' }); }
+    if (k === ' ' && S.ci && clapCue) { send({ t: 'clap', off: Math.round(performance.now() - clapCue) }); clapCue = null; sfx.clap(); }
     if (k === 'v') toggleMic();
     if (k === 'h') $('#help').classList.toggle('hidden');
     if (k === 'm') toast('Music ' + (toggleMusic() ? 'on' : 'off'));
@@ -263,29 +267,35 @@ const mgCache = {};   // task n -> saved minigame state (resume where you left o
 let mgSendT = 0, mgKind = null;
 function nearestTask() { let best = null, bd = 1.9; for (const k of S.tasks) { const d = Math.hypot(k.sx - local.x, k.sy - local.y); if (d < bd) { bd = d; best = k; } } return best; }
 function nearSink() { return STATIONS.find((s) => s.type === 'S' && Math.hypot(s.x - local.x, s.y - local.y) < 1.7); }
-function nearRitual() { if (!S.rit) return -1; return RITUAL.findIndex((r, i) => S.rit[i] < 8 && Math.hypot(r.x - local.x, r.y - local.y) < 1.5); }
+const CAGE_C = { x: 26.5, y: 9.8 };
+function nearRitual() { if (!S.rit) return -1; return Math.hypot(CAGE_C.x - local.x, CAGE_C.y - local.y) < 2.6 ? 0 : -1; }
+let ritualOpen = false;
+function syncRitual() {
+  const me = S.ents.get(S.myEid); const want = !!S.rit && me && !(me.fl & 8) && nearRitual() === 0;
+  if (want && !ritualOpen && !minigameOpen()) { ritualOpen = true; startMg('ritual', { kind: 'team' }, null, { state: () => S.rit && { ...S.rit, missing: S.rit.req.filter((id) => !S.rit.pres.includes(id)).map((id) => { const p = S.roster.find((r) => r.eid === id); return p ? p.name : '?'; }) }, press: (k) => send({ t: 'rune', k }) }); }
+  else if (!want && ritualOpen) { ritualOpen = false; closeMinigame('server'); }
+}
 function isBrokenAt(x, y) { return (S.broken || []).includes(`${Math.floor(x)},${Math.floor(y)}`); }
 function openNearestMinigame() {
   const me = S.ents.get(S.myEid); if (!me || !local.active || minigameOpen()) return;
   if (me.fl & (4 | 8 | 32) || S.flapOn || S.ob) return;
   if (S.phase !== 'work' && S.phase !== 'finale') { toast('Tasks start when the workday starts.'); return; }
   const ri = nearRitual();
-  if (ri >= 0) return startMg('ritual', { kind: 'ritual', i: ri }, null);
   const t = nearestTask();
   if (t) { if (isBrokenAt(t.x, t.y)) { toast('That machine is broken. Give it a minute.', 'warn'); return; } return startMg(t.mg || 'dish', { kind: 'task', n: t.n }, mgCache[t.n] || null); }
   if (nearSink()) return startMg('dish', { kind: 'dish' }, null);
 }
 function startMg(id, open, saved, ext = {}) {
-  initAudio(); send({ t: 'mg', ev: 'open', ...open }); mgKind = open;
+  initAudio(); if (open.kind !== 'tb' && open.kind !== 'team') send({ t: 'mg', ev: 'open', ...open }); mgKind = open;
   mountMinigame(id, {
     saved, ext: { ritual: open.i || 0, ...ext },
-    noBail: open.kind === 'notes',
+    noBail: open.kind === 'notes' || open.kind === 'tb',
     onProgress: (p, st) => { if (open.kind === 'task') mgCache[open.n] = st; const now = performance.now(); if (now - mgSendT > 400) { mgSendT = now; send({ t: 'mg', ev: 'progress' }); } },
-    onDone: () => { send({ t: 'mg', ev: 'done' }); if (open.kind === 'task') delete mgCache[open.n]; mgKind = null; },
-    onClose: () => { send({ t: 'mg', ev: 'close' }); mgKind = null; },
+    onDone: () => { if (open.kind !== 'tb' && open.kind !== 'team') send({ t: 'mg', ev: 'done' }); if (open.kind === 'task') delete mgCache[open.n]; mgKind = null; },
+    onClose: () => { if (open.kind === 'team') ritualOpen = false; else send({ t: 'mg', ev: 'close' }); mgKind = null; },
   });
 }
-let notesOpen = false;
+let notesOpen = false; let clapCue = null;
 function syncWorkshopNotes() {
   const me = S.ents.get(S.myEid);
   const want = !!S.ws && me && !(me.fl & 8);
@@ -349,7 +359,7 @@ let sendT = 0;
 function updateLocal(dt) {
   const me = S.ents.get(S.myEid);
   if (!me || !local.active) return;
-  const locked = (me.fl & (4 | 8 | 32)) || !!S.ws || !!S.flapOn || !!S.ob || minigameOpen();
+  const locked = (me.fl & (4 | 8 | 32)) || !!S.ws || !!S.flapOn || !!S.ob || !!S.ci || minigameOpen();
   let dx = 0, dy = 0;
   if (!locked && document.activeElement.tagName !== 'INPUT') {
     if (keys.has('w') || keys.has('arrowup')) dy -= 1;
@@ -394,7 +404,7 @@ function visible(x, y) {
   const d = Math.hypot(x - local.x, y - local.y);
   return d < lightRadius() && los(local.x, local.y, x, y);
 }
-function fogOn() { return local.active && (S.phase === 'work' || S.phase === 'finale'); }
+function fogOn() { return local.active && (S.phase === 'work' || S.phase === 'finale') && !(S.bolo > 0); }
 function lightRadius() {
   const me = S.ents.get(S.myEid);
   let r = LIGHT; if (me && me.cid === 'bolo' && !local.moving && (me.anim === 0 || me.anim === 2)) r += 3; // universe sense
@@ -427,6 +437,18 @@ function drawChar(e, t) {
     ctx.fillStyle = g; ctx.fillRect(sx - r, sy - 16 * Z - r, r * 2, r * 2);
     if (big) for (let i = 0; i < 8; i++) { const a = t / 900 + i * Math.PI / 4; ctx.strokeStyle = `rgba(255,255,230,${0.25 * pulse})`; ctx.lineWidth = 2 * Z; ctx.beginPath(); ctx.moveTo(sx + Math.cos(a) * 12 * Z, sy - 16 * Z + Math.sin(a) * 12 * Z); ctx.lineTo(sx + Math.cos(a) * 40 * Z, sy - 16 * Z + Math.sin(a) * 40 * Z); ctx.stroke(); }
     else for (let i = 0; i < 3; i++) { const a = t / 500 + i * 2.1; ctx.fillStyle = `rgba(${col},.9)`; ctx.fillRect(sx + Math.cos(a) * 11 * Z, sy - 30 * Z + Math.sin(a * 1.4) * 4 * Z, 2 * Z, 2 * Z); }
+  }
+  if ((fl & 1) && (cid === 'god' || cid === 'papa')) {
+    const gold = cid === 'papa', R = (gold ? 110 : 170) * Z, cy0 = sy - 18 * Z;
+    const g = ctx.createRadialGradient(sx, cy0, 4 * Z, sx, cy0, R);
+    g.addColorStop(0, gold ? 'rgba(255,214,80,.55)' : 'rgba(255,255,235,.7)'); g.addColorStop(1, 'rgba(255,240,180,0)');
+    ctx.fillStyle = g; ctx.fillRect(sx - R, cy0 - R, R * 2, R * 2);
+    for (let i = 0; i < 14; i++) {                    // long rays that flicker and fizzle at the tips
+      const a = t / (gold ? 1400 : 900) + i * (Math.PI * 2 / 14), len = R * (0.65 + 0.35 * Math.sin(t / 170 + i * 1.7));
+      ctx.strokeStyle = gold ? 'rgba(255,220,90,.35)' : 'rgba(255,255,240,.45)'; ctx.lineWidth = (i % 2 ? 3 : 6) * Z;
+      ctx.beginPath(); ctx.moveTo(sx + Math.cos(a) * 14 * Z, cy0 + Math.sin(a) * 14 * Z); ctx.lineTo(sx + Math.cos(a) * len, cy0 + Math.sin(a) * len); ctx.stroke();
+      ctx.fillStyle = gold ? '#ffe9a0' : '#ffffff'; const fz = (t / 60 + i * 7) % 12; ctx.fillRect(sx + Math.cos(a) * (len + fz * Z) - Z, cy0 + Math.sin(a) * (len + fz * Z) - Z, 2 * Z, 2 * Z);
+    }
   }
   const SC = Math.max(2, Math.round(Z * 1.5));   // new 16x32 sprites draw a bit bigger than the map's pixels (Pokemon proportions)
   const n16 = img['n_' + cid], np16 = img['np_' + cid];
@@ -570,9 +592,16 @@ function frame(t) {
     if (performance.now() < S.intelUntil) for (const id of S.intelIds) { const e = S.ents.get(id); if (e) { const [px, py] = W2S(e.x, e.y); ctx.strokeStyle = '#b478ff'; ctx.lineWidth = 2 * Z; ctx.strokeRect(px - 10 * Z, py - 46 * Z, 20 * Z, 46 * Z); drawText(CHARS[e.cid].name, px, py - 50 * Z, '#b478ff', 6); } }
   }
   // task markers (on top of fog so you can navigate)
+  const pulse = 0.55 + Math.sin(t / 180) * 0.45;
   for (const tk of S.tasks) {
-    const [px, py] = W2S(tk.x, tk.y - 0.3); const b = Math.sin(t / 200) * 3 * Z;
-    drawText('!', px, py - 10 * Z + b, '#ffd84a', 12);
+    const broken = isBrokenAt(tk.x, tk.y);
+    const col = broken ? `rgba(255,120,60,${pulse})` : `rgba(255,216,74,${pulse})`;
+    const T = TILE * Z, [mx, my] = W2S(Math.floor(tk.x), Math.floor(tk.y)), [cx, cy] = W2S(Math.floor(tk.sx), Math.floor(tk.sy));
+    ctx.save(); ctx.lineWidth = 2 * Z; ctx.strokeStyle = col; ctx.shadowColor = '#ffd84a'; ctx.shadowBlur = 8 * Z;
+    ctx.strokeRect(mx + Z, my - 6 * Z, T - 2 * Z, T + 4 * Z);                     // the machine
+    ctx.setLineDash([4 * Z, 3 * Z]); ctx.strokeRect(cx + 2 * Z, cy + 2 * Z, T - 4 * Z, T - 4 * Z);   // where to stand
+    ctx.restore();
+    const b = Math.sin(t / 200) * 2 * Z; drawText(broken ? 'x' : '!', mx + T / 2, my - 12 * Z + b, broken ? '#ff7a3c' : '#ffd84a', 9);
   }
   // bubbles
   for (const [id, b] of S.bubbles) {
@@ -587,6 +616,7 @@ function frame(t) {
   }
   drawHUD(t);
   syncWorkshopNotes();
+  syncRitual();
   if (minigameOpen() && me) { let near = false; for (const e of S.ents.values()) if (CHARS[e.cid]?.role === 'facilitator' && !(e.fl & 32) && Math.hypot(e.x - local.x, e.y - local.y) < 6 && los(e.x, e.y, local.x, local.y)) near = true; setDanger(near && !S.ws); }
   drawBolo(t);
   drawScreenFx(t);
@@ -626,31 +656,82 @@ function drawWorldObjects(t) {
     ctx.drawImage(img.rocky, cx - (img.rocky.width * Z) / 2 + ox, cy - img.rocky.height * Z - bounce, img.rocky.width * Z, img.rocky.height * Z);
     if (!free) { ctx.fillStyle = '#3a3a44'; for (let i = 0; i <= 8; i++) ctx.fillRect(cx - 24 * Z + i * 6 * Z, cy - 54 * Z, 2 * Z, 54 * Z); ctx.fillRect(cx - 25 * Z, cy - 56 * Z, 52 * Z, 4 * Z); ctx.fillRect(cx - 25 * Z, cy - 2 * Z, 52 * Z, 4 * Z); drawText('ROCKY BRO', cx, cy - 62 * Z, '#ffd84a', 6); }
   }
-  // ritual circles
-  if (S.rit) RITUAL.forEach((r, i) => {
-    const [px, py] = W2S(r.x, r.y); const p = S.rit[i] / 8;
-    ctx.strokeStyle = p >= 1 ? '#7cf29b' : `rgba(255,60,200,${0.5 + Math.sin(t / 150) * 0.3})`; ctx.lineWidth = 2 * Z;
-    ctx.beginPath(); ctx.ellipse(px, py, 14 * Z, 6 * Z, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,60,200,.35)'; ctx.beginPath(); ctx.moveTo(px, py); ctx.ellipse(px, py, 14 * Z, 6 * Z, 0, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.fill();
-  });
+  // the team ritual ring around Rocky Bro's cage
+  if (S.rit) {
+    const [px, py] = W2S(CAGE_C.x, CAGE_C.y); const p = S.rit.stage / S.rit.need;
+    ctx.strokeStyle = `rgba(255,60,200,${0.5 + Math.sin(t / 150) * 0.3})`; ctx.lineWidth = 3 * Z;
+    ctx.beginPath(); ctx.ellipse(px, py, 2.6 * TILE * Z, 1.3 * TILE * Z, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#7cf29b'; ctx.lineWidth = 5 * Z; ctx.beginPath(); ctx.ellipse(px, py, 2.6 * TILE * Z, 1.3 * TILE * Z, 0, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.stroke();
+  }
   // broken machines: sparks
   for (const k of S.broken || []) { const [bx, by] = k.split(',').map(Number); const [px, py] = W2S(bx + 0.5, by + 0.3); for (let i = 0; i < 3; i++) { const a = t / 90 + i * 2.1; ctx.fillStyle = i % 2 ? '#ffd84a' : '#ff8c14'; ctx.fillRect(px + Math.cos(a) * 8 * Z, py + Math.sin(a * 1.3) * 5 * Z - 6 * Z, 2 * Z, 2 * Z); } if (Math.sin(t / 120 + bx) > 0.6) { ctx.fillStyle = 'rgba(80,80,90,.5)'; ctx.beginPath(); ctx.arc(px, py - 14 * Z - (t / 20 % 10) * Z, 4 * Z, 0, 7); ctx.fill(); } }
   // smoke
   for (const s of S.smokes) { const [px, py] = W2S(s[0] / 10, s[1] / 10); const g = ctx.createRadialGradient(px, py, 0, px, py, s[2] * TILE * Z); g.addColorStop(0, 'rgba(200,200,205,.75)'); g.addColorStop(1, 'rgba(200,200,205,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, s[2] * TILE * Z, 0, Math.PI * 2); ctx.fill(); }
 }
 
+// Caterpillar-dog: a chain of pixel body segments that follow the head's trail, so it slithers any direction.
+const catTrail = []; let catHead = null;
+function pixSprite(w, h, paint) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); paint((x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); }); return c; }
+function blob(put, w, h, fill, edge, shade) {
+  const cx = (w - 1) / 2, cy = (h - 1) / 2;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const d = ((x - cx) / (w / 2)) ** 2 + ((y - cy) / (h / 2)) ** 2;
+    if (d <= 1) put(x, y, d > 0.72 ? edge : (y > cy + h * 0.18 ? shade : fill));
+  }
+}
+const CAT = {
+  seg: [0, 1, 2].map((v) => pixSprite(14, 12, (put) => {
+    blob(put, 14, 12, '#f2efe6', '#5a5650', '#d9d4c8');
+    [[4, 3], [9, 5], [6, 8], [10, 2], [3, 7]].slice(v, v + 3).forEach(([x, y]) => { put(x, y, '#1c1828'); put(x + 1, y, '#1c1828'); put(x, y + 1, '#1c1828'); });
+    put(4, 2, '#ffffff'); put(5, 2, '#ffffff');
+  })),
+  headSide: pixSprite(16, 14, (put) => {
+    blob(put, 15, 13, '#f2efe6', '#5a5650', '#d9d4c8');
+    for (let y = 6; y < 11; y++) for (let x = 10; x < 15; x++) put(x, y, y > 8 ? '#3a2e2a' : '#6b5a50');   // pug muzzle
+    put(14, 7, '#1c1828'); put(13, 7, '#1c1828');                                                       // nose
+    put(10, 4, '#1c1828'); put(10, 5, '#1c1828'); put(11, 4, '#ffffff');                                 // eye
+    for (let y = 1; y < 7; y++) for (let x = 2; x < 6; x++) if (x + y > 4) put(x, y, '#2a2420');          // floppy ear
+    put(12, 11, '#ff7a9a'); put(13, 11, '#ff7a9a'); put(13, 12, '#ff7a9a');                              // tongue
+    put(5, 8, '#1c1828'); put(6, 9, '#1c1828');                                                         // spot
+  }),
+  headBack: pixSprite(15, 13, (put) => { blob(put, 15, 13, '#f2efe6', '#5a5650', '#d9d4c8'); for (let y = 1; y < 7; y++) { put(2, y, '#2a2420'); put(3, y, '#2a2420'); put(11, y, '#2a2420'); put(12, y, '#2a2420'); } put(7, 6, '#1c1828'); put(8, 6, '#1c1828'); }),
+  headFront: pixSprite(15, 13, (put) => { blob(put, 15, 13, '#f2efe6', '#5a5650', '#d9d4c8'); for (let y = 6; y < 11; y++) for (let x = 4; x < 11; x++) put(x, y, y > 8 ? '#3a2e2a' : '#6b5a50'); put(4, 4, '#1c1828'); put(4, 5, '#1c1828'); put(10, 4, '#1c1828'); put(10, 5, '#1c1828'); put(7, 7, '#1c1828'); put(7, 11, '#ff7a9a'); put(8, 11, '#ff7a9a'); for (let y = 1; y < 6; y++) { put(1, y, '#2a2420'); put(13, y, '#2a2420'); } }),
+};
 function drawCaterpillar(t) {
-  if (!S.cat) return;
-  const [x, y, dir, boss, stun] = S.cat;
-  const wx = x / 100, wy = y / 100;
-  if (!visible(wx, wy) && !boss) return;
-  const im = boss ? img.catboss : img.cat; if (!im) return;
-  const [px, py] = W2S(wx, wy);
-  ctx.save(); ctx.translate(px, py);
-  if (dir === 2) ctx.scale(-1, 1);
-  const wob = Math.sin(t / 120) * 0.04; ctx.transform(1, 0, wob, 1, 0, 0);
-  if (stun) ctx.rotate(Math.sin(t / 60) * 0.1);
-  ctx.drawImage(im, (-im.width * Z) / 2, -im.height * Z, im.width * Z, im.height * Z);
+  if (!S.cat) { catTrail.length = 0; catHead = null; return; }
+  const [x, y, , boss, stun] = S.cat;
+  const tx = x / 100, ty = y / 100;
+  if (!catHead || Math.hypot(tx - catHead.x, ty - catHead.y) > 4) { catHead = { x: tx, y: ty }; catTrail.length = 0; }
+  catHead.x += (tx - catHead.x) * 0.2; catHead.y += (ty - catHead.y) * 0.2;
+  const last = catTrail[0];
+  if (!last || Math.hypot(last.x - catHead.x, last.y - catHead.y) > 0.05) catTrail.unshift({ x: catHead.x, y: catHead.y });
+  if (catTrail.length > 400) catTrail.length = 400;
+  if (!visible(catHead.x, catHead.y) && !boss) return;
+  const N = boss ? 13 : 9, gap = boss ? 0.55 : 0.36, sc = (boss ? 2.2 : 1.1) * Z;
+  // positions along the trail
+  const pts = [{ x: catHead.x, y: catHead.y }];
+  let acc = 0, need = gap;
+  for (let i = 1; i < catTrail.length && pts.length <= N; i++) {
+    const a = catTrail[i - 1], b = catTrail[i], d = Math.hypot(b.x - a.x, b.y - a.y); acc += d;
+    if (acc >= need) { pts.push({ x: b.x, y: b.y }); need += gap; }
+  }
+  while (pts.length <= N) { const p = pts[pts.length - 1]; pts.push({ x: p.x - 0.01, y: p.y }); }
+  const moving = catTrail.length > 2 && Math.hypot(catTrail[0].x - catTrail[Math.min(6, catTrail.length - 1)].x, catTrail[0].y - catTrail[Math.min(6, catTrail.length - 1)].y) > 0.05;
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  for (let i = N; i >= 1; i--) {
+    const p = pts[i]; const [px, py] = W2S(p.x, p.y);
+    const bob = moving ? Math.round(Math.sin(t / 90 - i * 0.9) * 1.5) * Z : 0;
+    const im = CAT.seg[i % 3], w = im.width * sc, h = im.height * sc;
+    const lift = (Math.floor(t / 110) + i) % 2;                                           // little stepping legs
+    ctx.fillStyle = '#5a5650'; ctx.fillRect(px - w * 0.25, py - 2 * sc - (moving && lift ? sc : 0), sc * 1.5, sc * 2.5); ctx.fillRect(px + w * 0.15, py - 2 * sc - (moving && !lift ? sc : 0), sc * 1.5, sc * 2.5);
+    ctx.drawImage(im, px - w / 2, py - h - 2 * sc + bob, w, h);
+  }
+  const h0 = pts[0], h1 = pts[1], dx = h0.x - h1.x, dy = h0.y - h1.y; const [hx, hy] = W2S(h0.x, h0.y);
+  let im = CAT.headSide, flip = dx < 0;
+  if (Math.abs(dy) > Math.abs(dx) * 1.3) { im = dy < 0 ? CAT.headBack : CAT.headFront; flip = false; }
+  const hw = im.width * sc * 1.15, hh = im.height * sc * 1.15;
+  ctx.translate(hx, hy - hh * 0.55 - 3 * sc); if (flip) ctx.scale(-1, 1); if (stun) ctx.rotate(Math.sin(t / 60) * 0.25);
+  ctx.drawImage(im, -hw / 2, -hh / 2, hw, hh);
   ctx.restore();
 }
 
@@ -745,7 +826,7 @@ function drawBolo(t) {
   const g = ctx.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.25, cv.width / 2, cv.height / 2, cv.height * 0.8);
   g.addColorStop(0, 'rgba(60,140,255,0)'); g.addColorStop(1, `rgba(90,170,255,${0.75 + Math.sin(t / 80) * 0.15})`);
   ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
-  const sz = Math.min(cv.width / 5.2, cv.height / 2.6) * (1 + Math.sin(t / 140) * 0.03);
+  const sz = Math.min(cv.width / 11, cv.height / 6) * (1 + Math.sin(t / 140) * 0.04);
   ctx.font = `${Math.round(sz)}px 'Press Start 2P', monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.lineWidth = Math.max(6, sz / 14); ctx.strokeStyle = '#0b1640'; ctx.strokeText('BOLO', cv.width / 2, cv.height / 2);
   ctx.fillStyle = '#dff1ff'; ctx.fillText('BOLO', cv.width / 2, cv.height / 2);
@@ -765,7 +846,7 @@ function drawHUD(t) {
     $('#phase').textContent = { lobby: 'pre-work. wander around.', briefing: 'BRIEFING', work: S.ws ? 'WORKSHOP' : 'WORKDAY', finale: 'FREE ROCKY BRO', end: 'END OF DAY' }[S.phase] || S.phase;
     // tasks
     const tl = $('#tasklist');
-    tl.innerHTML = S.tasks.map((k) => `<div class="task"><span class="c">${escapeHtml(k.client)}:</span> ${escapeHtml(k.text)}<div class="bar"><i style="width:${Math.round(k.p * 100)}%"></i></div></div>`).join('') + (S.phase === 'work' || S.phase === 'finale' ? `<div class="task dish"><span class="c">The Office:</span> Leave a dirty dish in the sink (∞) · pile: ${S.dishes}</div>` : '<div class="task dish">Tasks appear when the workday starts.</div>');
+    tl.innerHTML = S.tasks.map((k) => { const pc = Math.round(Math.max(k.p || 0, (mgCache[k.n] && mgCache[k.n].__p) || 0) * 100); return `<div class="task"><span class="c">${escapeHtml(k.client)}:</span> ${escapeHtml(k.text)}<div class="prog"><span>0%</span><div class="bar"><i style="width:${pc}%"></i></div><span>${pc ? pc + '%' : '100%'}</span></div></div>`; }).join('') + (S.phase === 'work' || S.phase === 'finale' ? `<div class="task dish"><span class="c">The Office:</span> Leave a dirty dish in the sink (∞) · pile: ${S.dishes}</div>` : '<div class="task dish">Tasks appear when the workday starts.</div>');
     // powers
     const cd = COOLDOWNS[me.cid] || {}; const pw = $('#powers'); const names = CHARS[me.cid].powers || {};
     pw.innerHTML = ['F', 'G'].filter((k) => cd[k]).map((k) => { const left = S.me && S.me.cd ? S.me.cd[k] || 0 : 0; return `<div class="pw"><b>[${k}] ${names[k] || ''}</b>${left > 0 ? `<div class="cd">${Math.ceil(left)}</div>` : ''}</div>`; }).join('') + (SPECIALS[me.cid] ? `<div class="pw special ${S.me && S.me.charge >= 100 ? 'ready' : ''}"><b>[G] ${SPECIALS[me.cid]}</b>${S.me && S.me.charge >= 100 ? 'READY' : `charging ${S.me ? S.me.charge : 0}%`}<div class="chg" style="width:${S.me ? S.me.charge : 0}%"></div></div>` : '') + `<div class="pw"><b>[Q] WHISPER</b>no sweatpants please</div>`;
@@ -776,7 +857,7 @@ function drawHUD(t) {
     else {
       const tk = nearestTask();
       if (minigameOpen()) pr = '';
-      else if (nearRitual() >= 0) pr = 'PRESS E: free Rocky Bro';
+      else if (S.rit) pr = `FREE ROCKY BRO: get to the cage (${S.rit.pres.length}/${S.rit.req.length} players there)`;
       else if (tk) pr = isBrokenAt(tk.x, tk.y) ? 'BROKEN (sparks). Come back in a minute.' : `PRESS E: ${tk.text}${mgCache[tk.n] ? ' (resume)' : ''}`;
       else if ((S.phase === 'work' || S.phase === 'finale') && nearSink()) pr = 'PRESS E: leave a dirty dish';
     }
@@ -791,6 +872,13 @@ function drawHUD(t) {
       wb.classList.remove('hidden');
       const st = S.ws.facing ? ['danger', 'SHE IS LOOKING. HANDS OFF E.'] : S.ws.warn ? ['warn', '...she is about to turn around'] : ['safe', 'She is facing the screen. HOLD E (evil under the table)'];
       wb.innerHTML = `<div class="t">MANDATORY WORKSHOP: ${escapeHtml(S.ws.topic)}</div><div>${S.ws.left}s left. Do evil under the table. Don't get caught.</div><div class="eye ${st[0]}">${st[1]}</div>`;
+    } else if (S.ci) {
+      wb.classList.remove('hidden');
+      const myPod = (S.pods || []).find((p) => p.includes(me.cid)) || [];
+      const podTxt = myPod.map((c) => { const pl = S.roster.find((r) => r.char === c); return `${escapeHtml(CHARS[c].name)}${pl ? ' (' + escapeHtml(pl.name) + ')' : ''}`; }).join(' · ');
+      const now = performance.now(); let act = '';
+      if (S.clapShow && now < S.clapShow.at + 1200) { const left = Math.ceil((S.clapShow.at - now) / 1000); act = left > 0 ? `<div class="eye warn">SYNC CLAP ${S.clapShow.round}/3: ${left}...</div>` : `<div class="eye danger">CLAP NOW! (SPACE)</div>`; }
+      wb.innerHTML = `<div class="t">${S.ci.monday ? 'MONDAY TEAM BUILDING (9-10am)' : 'MORNING CHECK-IN'}</div><div>Your pod this week: ${podTxt}</div>${act || `<div class="eye safe">${S.ci.monday ? 'Commit to it. Low engagement raises office stress.' : 'Look engaged. It ends when the facilitator leaves.'}</div>`}`;
     } else if (S.ob) {
       wb.classList.remove('hidden');
       wb.innerHTML = `<div class="t">MONDAY ONBOARDING: ${escapeHtml(CHARS[S.ob.cid].name)}</div><div>The whole morning (9am-1pm) is theirs. Listen. Suffer.</div><div class="eye ${S.ob.nod ? 'danger' : 'safe'}">${S.ob.nod ? '"...RIGHT?" PRESS SPACE TO NOD' : 'nod along when they ask "right?"'}</div>`;
@@ -810,7 +898,7 @@ function drawMinimap() {
   if (performance.now() < S.intelUntil) for (const id of S.intelIds) { const e = S.ents.get(id); if (e) { mctx.fillStyle = '#b478ff'; mctx.fillRect(e.x * sx - 3, e.y * sy - 3, 6, 6); } }
   for (const p of S.roster) if (p.eid && p.eid !== S.myEid) { const e = S.ents.get(p.eid); if (e && e.x !== undefined) { mctx.fillStyle = '#9fe8e0'; mctx.fillRect(e.x * sx - 2, e.y * sy - 2, 4, 4); } }
   mctx.fillStyle = '#7cf29b'; mctx.fillRect(local.x * sx - 3, local.y * sy - 3, 6, 6);
-  if (S.rit) { mctx.fillStyle = '#ff3cc8'; mctx.fillRect(27 * sx - 3, 8 * sy - 3, 7, 7); }
+  if (S.rit) { mctx.fillStyle = '#ff3cc8'; mctx.fillRect(26.5 * sx - 4, 9.8 * sy - 4, 9, 9); }
 }
 
 function resize() {

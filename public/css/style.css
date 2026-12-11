@@ -18,7 +18,7 @@ input { font-family: 'VT323', monospace; font-size: 20px; background: #f4ecd8; c
 #phase { font-family: 'Press Start 2P'; font-size: 9px; color: #9fe8e0; max-width: 200px; }
 #tasks { position: absolute; top: 70px; left: 10px; width: 330px; background: #1c1828d9; border: 3px solid #f4ecd8; padding: 6px 8px; font-size: 18px; line-height: 1.05; }
 #tasks .h { font-family: 'Press Start 2P'; font-size: 10px; color: #f45f8c; margin-bottom: 4px; }
-.task { margin: 3px 0; } .task .c { color: #9fe8e0; } .task .bar { height: 4px; background: #3a3450; margin-top: 1px; } .task .bar i { display: block; height: 100%; background: #ffd84a; }
+.task { margin: 3px 0; } .task .c { color: #9fe8e0; } .task .prog { display: flex; align-items: center; gap: 4px; margin: 2px 0 6px; font-size: 14px; color: #9a94b0; } .task .bar { flex: 0 0 170px; height: 8px; background: #2a2440; border: 2px solid #9a94b0; } .task .bar i { display: block; height: 100%; background: #ffd84a; }
 .task.dish { opacity: .75; }
 #minimap { position: absolute; top: 70px; right: 10px; border: 3px solid #f4ecd8; background: #000; image-rendering: pixelated; width: 160px; height: 272px; }
 #toasts { position: absolute; top: 352px; right: 10px; width: 330px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
