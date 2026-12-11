@@ -554,7 +554,7 @@ export class GameRoom extends DurableObject {
   // ---------------------------------------------------------------- social
   whisper(e) {
     this.stat(e, 'whispers');
-    this.say(e, 'no sweatpants please', 'whisper', WHISPER_RANGE + 2);
+    this.say(e, e.cid === 'bolo' ? '.' : 'no sweatpants please', 'whisper', WHISPER_RANGE + 2);
     if (e.cid === 'suster') for (const o of this.ents.values()) if (o.jail && o.jail.room === 'fishbowl' && dist(o, e) < 3.6) { this.release(o, 'Suster-Chan got you out.'); this.say(e, 'Go. Go go go.'); }
     let near = null, nd = 1.9;
     for (const o of this.ents.values()) if (o.alleg && dist(o, e) < nd) { nd = dist(o, e); near = o; }
@@ -569,6 +569,7 @@ export class GameRoom extends DurableObject {
 
   chat(e, text) {
     if (!text.trim()) return;
+    if (e.cid === 'bolo') text = text.trim().length > 15 ? '...' : '.';  // man of few words
     this.say(e, text, 'chat', CHAT_RANGE);
     const w = this.byCid('wiggler');
     if (w && w !== e && w.ctrl === 'ai' && dist(w, e) < 5 && Math.random() < 0.6) this.pending.push({ at: this.now + 1.5, fn: () => this.say(w, "she's an older") });
@@ -909,7 +910,7 @@ export class GameRoom extends DurableObject {
     // quirks
     if (e.cid === 'va' && Math.random() < dt / 9) { this.say(e, pick(LINES.va)); if (Math.random() < 0.3) this.ev({ k: 'fx', fx: 'laugh', id: e.id }); }
     if (Math.random() < dt / 14) {
-      const q = { mama: LINES.mama, wiggler: LINES.wiggler, jeffonica: LINES.jeffonica, doc: LINES.doc, rager: LINES.rager, sniper: LINES.sniper, jackie: LINES.jackie, batman: LINES.batman }[e.cid];
+      const q = { bolo: LINES.bolo, mama: LINES.mama, wiggler: LINES.wiggler, jeffonica: LINES.jeffonica, doc: LINES.doc, rager: LINES.rager, sniper: LINES.sniper, jackie: LINES.jackie, batman: LINES.batman }[e.cid];
       if (q) this.say(e, pick(q), e.cid === 'jeffonica' ? 'sing' : 'say');
       if (e.cid === 'batman' && Math.random() < 0.5) { e.tiny = this.now + 5; this.say(e, 'Bat.'); }
     }

@@ -89,7 +89,7 @@ export const LINES = {
   wiggler: ['bro', 'bro.', 'bro', 'brooo', 'bro?'],
   wigglerOlder: ["she's an older"],
   jeffonica: ['♪ Jeffonica Joubeeeeert ♪', '♪ la la laaa ♪', '♪ Joubert, Joubeeert ♪', '♪ mmm-hmm-hmm ♪'],
-  bolo: ['...', '.', '...hm.'],
+  bolo: ['.', '...', '.'],  // Bolo only ever says a period. Or three.
   papa: ['...'],
   doc: ['Statistically, this is evil.', 'Peer-reviewed.', 'As a doctor...', 'Fascinating.'],
   rager: ['grr', '...', 'ugh.', 'I AM CALM.'],
