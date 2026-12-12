@@ -127,3 +127,7 @@ input { font-family: 'VT323', monospace; font-size: 20px; background: #f4ecd8; c
 .mgintro button { position: relative; overflow: hidden; } .mgintro button i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #ffffff33; }
 .mgintro button span { position: relative; } .mgintro button:disabled { opacity: .75; cursor: wait; } .mgintro button.ready { animation: pulse .8s ease-in-out infinite alternate; }
 @keyframes pulse { from { box-shadow: 0 0 0 0 #ffd84a; } to { box-shadow: 0 0 0 5px #ffd84a; } }
+#review { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: 8px; align-items: center; background: #1c1828f2; border: 3px solid #ffd84a; padding: 6px 10px; }
+#review button { font-family: 'Press Start 2P'; font-size: 10px; padding: 8px 10px; background: #2a2340; color: #f4ecd8; border: 2px solid #f4ecd8; cursor: pointer; }
+#review #rvnext { background: #f45f8c; border-color: #ffd84a; } #rvinfo { min-width: 320px; text-align: center; font-size: 20px; line-height: 1; } #rvinfo b { font-family: 'Press Start 2P'; font-size: 10px; color: #ffd84a; } #rvinfo .ok { color: #7cf29b; }
+body.reviewing #lobby, body.reviewing #hud { display: none !important; } body.reviewing #mg { z-index: 25; }

@@ -57,7 +57,7 @@
     <div id="chargrid"></div>
     <div id="weekinfo"></div>
     <div id="diff"></div>
-    <div class="row"><button id="startbtn">START MONDAY</button><button id="resetweek" title="Wipe the week">NEW WEEK</button><span id="lobbyhint"></span></div>
+    <div class="row"><button id="startbtn">START MONDAY</button><button id="resetweek" title="Wipe the week">NEW WEEK</button><button id="reviewbtn" title="Play through every minigame, one after another">REVIEW MINIGAMES</button><span id="lobbyhint"></span></div>
     <div id="chromenote">Best in <b>Chrome</b> (or Edge/Brave). Proximity voice is flaky in Firefox-based browsers like Zen.</div>
     <div id="howto">
       <b>THE GAME.</b> One week, Monday to Friday. The EVIL METER carries over between days (and is saved, so you can play a day and come back later). It takes about four good days to fill. Fill it before Friday 5pm. You work at the office. You are secretly evil. Do evil tasks for the clients: walk to the glowing <b>!</b> and press <kbd>E</kbd> to play the task's minigame. While a minigame is open you glow and anyone looking can see it. Press <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>Esc</kbd> to bail and look busy: your progress is saved (unless a facilitator walks past that machine).
@@ -71,6 +71,7 @@
 </div>
 
 <div id="mg"><div class="mgpanel"><div class="mghead"><div class="mgwho"><canvas class="mgface" width="21" height="21"></canvas><div class="mgclient"></div></div><div class="mginfo"><div class="mgtitle"></div><div class="mgsay"></div><div class="mgbar"><i></i></div></div></div><div class="mgroot"></div><div class="mgfoot"><button class="mghelp" title="How to play">?</button><span>W A S D / ESC: look busy (progress saved)</span></div><div class="mghow hidden"></div></div></div>
+<div id="review" class="hidden"><button id="rvprev">◀ PREV</button><div id="rvinfo"></div><button id="rvagain">↻ REPLAY</button><button id="rvnext">NEXT ▶</button><button id="rvclose">✕ CLOSE</button></div>
 <div id="flap" class="hidden"></div>
 <div id="endscreen" class="hidden"><div id="endtext"></div></div>
 <div id="help" class="hidden">

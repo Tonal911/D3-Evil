@@ -317,6 +317,28 @@ function saveName() { const n = $('#name').value.trim() || 'evil resident'; S.na
 $('#name').value = S.name;
 $('#name').addEventListener('change', saveName);
 $('#startbtn').onclick = () => { initAudio(); saveName(); send({ t: 'start' }); };
+// ------------------------------------------------------------------ minigame review: play every minigame in rotation (offline, no evil)
+const REVIEW = [...Object.keys(MINIGAMES).filter((k) => !['ritual', 'spaghetti', 'notes', 'sabotage'].includes(k)).sort((a, b) => (MINIGAMES[a].client || '').localeCompare(MINIGAMES[b].client || '')),
+  ...['C', 'R', 'M', 'F', 'w'].map((t) => 'sabotage:' + t), 'notes'];
+let rvI = +(localStorage.getItem('d3review') || 0) % REVIEW.length, rvDone = new Set(JSON.parse(localStorage.getItem('d3reviewDone') || '[]'));
+function reviewPlay() {
+  const key = REVIEW[rvI]; const [id, sab] = key.split(':'); const def = MINIGAMES[id] || {};
+  localStorage.setItem('d3review', rvI);
+  $('#rvinfo').innerHTML = `<b>${rvI + 1} / ${REVIEW.length}</b> ${rvDone.has(key) ? '<span class="ok">✔</span>' : ''}<br>${escapeHtml(def.client === '*' ? 'any mandator' : def.client || '')} · ${escapeHtml(def.title || id)}${sab ? ' (' + SABOTAGE[sab].label + ')' : ''}`;
+  let face = false, ft = null;
+  const ext = { cid: S.ents.get(S.myEid)?.cid || 'bolo', client: def.client === '*' ? 'Big Bald Capital' : undefined, sab };
+  if (id === 'notes') { ext.facing = () => face; ext.warn = () => false; ext.tick = () => {}; ext.noteDone = () => {}; ft = setInterval(() => { face = !face; }, 4000); }
+  mountMinigame(id, { saved: null, ext, noBail: true,
+    onDone: () => { rvDone.add(key); localStorage.setItem('d3reviewDone', JSON.stringify([...rvDone])); $('#rvinfo .ok') || ($('#rvinfo b').insertAdjacentHTML('afterend', ' <span class="ok">✔ DONE</span>')); if (ft) clearInterval(ft); },
+    onClose: () => { if (ft) clearInterval(ft); } });
+}
+function reviewOpen() { initAudio(); document.body.classList.add('reviewing'); $('#review').classList.remove('hidden'); reviewPlay(); }
+function reviewClose() { closeMinigame('server'); document.body.classList.remove('reviewing'); $('#review').classList.add('hidden'); }
+$('#reviewbtn').onclick = reviewOpen;
+$('#rvnext').onclick = () => { rvI = (rvI + 1) % REVIEW.length; reviewPlay(); };
+$('#rvprev').onclick = () => { rvI = (rvI - 1 + REVIEW.length) % REVIEW.length; reviewPlay(); };
+$('#rvagain').onclick = () => reviewPlay();
+$('#rvclose').onclick = reviewClose;
 $('#resetweek').onclick = () => { if (confirm('Start a brand new week? The evil meter goes back to 0.')) send({ t: 'resetweek' }); };
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 $('#quote').textContent = '"' + BIBLE[(Math.random() * BIBLE.length) | 0] + '"';
