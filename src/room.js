@@ -14,6 +14,7 @@ const FISHBOWL_IN = { x: 30.5, y: 26.5 }, FISHBOWL_OUT = { x: 36.5, y: 25.5 };
 const QUIET_IN = { x: 32.5, y: 38.5 }, QUIET_OUT = { x: 36.5, y: 34.5 };
 const RITUAL = [{ x: 25.5, y: 8.5 }, { x: 28.5, y: 7.5 }, { x: 26.5, y: 9.5 }];
 const CAGE = { x: 27, y: 8 };
+const GOD_DESK = { x: 21.5, y: 7.6 }, GOD_SIGHT = 4.5;   // God barely looks up: only direct, close sight
 
 export class GameRoom extends DurableObject {
   constructor(ctx, env) {
@@ -39,6 +40,7 @@ export class GameRoom extends DurableObject {
 
   // ---------------------------------------------------------------- lifecycle
   reset(first = false) {
+    this._coffeeSpot = null; this.godFirstCoffee = false;
     this.layout = (Math.random() * TABLE_LAYOUTS.length) | 0;
     this.grid = makeGrid(this.layout);
     this.stations = findStations();
@@ -184,6 +186,7 @@ export class GameRoom extends DurableObject {
     if (m.cmd === 'workshop') this.startWorkshop();
     if (m.cmd === 'tp' && me) this.teleport(me, +m.x, +m.y);
     if (m.cmd === 'cat') this.releaseCaterpillar();
+    if (m.cmd === 'godcoffee') { const g = this.byCid('god'); if (g.ai.s === 'desk') g.ai.t = 0; }
     if (m.cmd === 'charge' && me) me.charge = 100;
     if (m.cmd === 'wd') { this.week.day = +m.v; this.sendRoster(); }
     if (m.cmd === 'stress') { this.stress = +m.v; this.lastStressL = stressLevel(this.stress); }
@@ -444,7 +447,7 @@ export class GameRoom extends DurableObject {
   byCid(cid) { for (const e of this.ents.values()) if (e.cid === cid) return e; return null; }
   nearestFac(p, exclude = null) {
     let best = null, bd = 1e9;
-    for (const e of this.ents.values()) if (e.kind === 'fac' && e !== exclude && this.now > e.stunUntil && e.ai.s !== 'hr') { const d = dist(e, p); if (d < bd) { bd = d; best = e; } }
+    for (const e of this.ents.values()) if (e.kind === 'fac' && e.cid !== 'god' && e !== exclude && this.now > e.stunUntil && e.ai.s !== 'hr') { const d = dist(e, p); if (d < bd) { bd = d; best = e; } }
     return best;
   }
 
@@ -690,7 +693,7 @@ export class GameRoom extends DurableObject {
       for (const r of residents) {
         if (f.hidden) continue;
         if (this.ballad && this.now < this.ballad.until && dist(f, this.ents.get(this.ballad.id)) < 8) continue;
-        const d = dist(f, r); if (d > this.D.cone + this.E.cone + STRESS_LEVELS[L].cone + (this.now < f.susUntil ? 1.5 : 0)) continue;
+        const d = dist(f, r); if (d > (f.cid === 'god' ? GOD_SIGHT : this.D.cone + this.E.cone + STRESS_LEVELS[L].cone + (this.now < f.susUntil ? 1.5 : 0))) continue;
         let ang = Math.atan2(r.y - f.y, r.x - f.x) - f.fa; ang = Math.atan2(Math.sin(ang), Math.cos(ang));
         if (Math.abs(ang) > CONE_HALF + this.E.half && d > 1.4 + 0.3 * this.E.react) continue;
         if (!los(f.x, f.y, r.x, r.y, this.smokes)) continue;
@@ -712,6 +715,14 @@ export class GameRoom extends DurableObject {
 
   spot(f, r) {
     if (f.cid === 'wgj') return;   // she runs the Fishbowl now
+    if (f.cid === 'god') {         // God never runs. He sees you, booms, and sends La Baddie.
+      if (this.now < (r.godSeenUntil || 0)) return;
+      r.godSeenUntil = this.now + 8; r.lastSpotted = this.now; this.stat(r, 'spotted');
+      this.say(f, pick(LINES.godcatch), 'shout'); this.ev({ k: 'alert', id: f.id, target: r.id });
+      const lb = this.nearestFac(r);
+      if (lb && lb.ai.s !== 'chase') { lb.ai = { s: 'chase', target: r.id, seenAt: this.now, last: { x: r.x, y: r.y }, repath: 0 }; this.say(lb, `On it, God.`, 'shout'); }
+      return;
+    }
     const fresh = f.ai.s !== 'chase' || f.ai.target !== r.id;
     f.ai = { s: 'chase', target: r.id, seenAt: this.now, last: { x: r.x, y: r.y }, repath: 0 };
     r.lastSpotted = this.now;
@@ -719,7 +730,7 @@ export class GameRoom extends DurableObject {
     if (fresh) { const ln = f.cid === 'god' ? pick(LINES.godcatch) : pick(LINES.spotted); this.say(f, (this.week.level || 0) > 0 ? ln.toUpperCase() + '!'.repeat(this.week.level) : ln, 'shout'); this.ev({ k: 'alert', id: f.id, target: r.id }); }
   }
 
-  investigate(f, p) { if (f.ai.s === 'chase' || f.ai.s === 'hr') return; f.ai = { s: 'investigate', to: { x: p.x, y: p.y }, path: null, t: this.now + 14 }; }
+  investigate(f, p) { if (f.cid === 'god' || f.ai.s === 'chase' || f.ai.s === 'hr') return; f.ai = { s: 'investigate', to: { x: p.x, y: p.y }, path: null, t: this.now + 14 }; }
 
   catch_(f, r) {
     if (this.now < this.boloUntil) return;
@@ -1168,9 +1179,9 @@ export class GameRoom extends DurableObject {
     if (e.awayUntil) { if (this.now < e.awayUntil) { e.hidden = true; e.moving = false; return; } e.awayUntil = 0; e.hidden = false; e.susUntil = this.now + 60; this.teleport(e, 12.5, 41.5); this.say(e, "I'm back. I'm feeling MUCH better. And suspicious.", 'shout'); }
     if (e.cid === 'wgj' && (this.phase === 'work' || this.phase === 'finale')) { if (e.ai.s !== 'hr') e.ai = { s: 'hr', path: null }; }
     if (this.ballad && this.now < this.ballad.until) { const j = this.ents.get(this.ballad.id); if (j && dist(j, e) < 8) { e.moving = false; e.fa = Math.atan2(j.y - e.y, j.x - e.x); e.dir = dirFrom(j.x - e.x, j.y - e.y, e.dir); return; } }
+    if (e.cid === 'god' && e.ai.s !== 'godmode' && e.ai.s !== 'shadow' && !(e.ai.s === 'hold' && this.now < e.ai.t)) return this.aiGod(e, dt);
     this.inspectSaved(e);
     if (stressLevel(this.stress) >= 4 && Math.random() < dt / 6) this.say(e, pick(['*chugs coffee*', '*CHUGS COFFEE*', 'MORE COFFEE.', 'I HAVE NEVER BEEN MORE AWAKE.']), 'shout');
-    if (stressLevel(this.stress) >= 2 && e.cid === 'god' && e.ai.s === 'patrol' && Math.random() < dt / 4) e.ai.path = null;
     const a = e.ai; const sp = (e.cid === 'labaddie' ? SPEED * 1.12 : SPEED * 0.95) * (this.phase === 'work' || this.phase === 'finale' ? this.E.speed * STRESS_LEVELS[stressLevel(this.stress)].speed : 1);
     if (this.phase === 'lobby' || this.phase === 'end' || this.phase === 'briefing') {
       if (a.s === 'hold' && this.now < a.t) { e.moving = false; return; }
@@ -1222,6 +1233,37 @@ export class GameRoom extends DurableObject {
       e.ai = { s: 'patrol', path: null }; this.goto(e, to);
     }
     this.walkPath(e, sp, dt);
+  }
+
+  // God stays at his desk ~90% of the time, busy, barely looking up. Every so often: a coffee run to the coffee-pot girl.
+  aiGod(e, dt) {
+    const a = e.ai; const sp = SPEED * 0.8;
+    const work = this.phase === 'work';
+    if (!['desk', 'coffee', 'sip', 'back'].includes(a.s)) { e.ai = { s: 'back', path: null }; return; }
+    if (a.s === 'back') {
+      if (!a.path) this.goto(e, GOD_DESK);
+      if (this.walkPath(e, sp, dt)) e.ai = { s: 'desk', t: this.now + (this.godFirstCoffee ? rnd(120, 170) : rnd(50, 90)) };
+      return;
+    }
+    if (a.s === 'desk') {
+      e.moving = false; e.dir = 0;
+      e.fa = Math.PI / 2 + Math.sin(this.now * 0.4 + e.id) * 0.35;        // eyes on the screen, the odd glance
+      if (Math.random() < dt / 40) this.say(e, pick(['*types with one finger*', 'Let there be deliverables.', '...', 'Who touched my stapler.', '*sighs in omniscience*']));
+      if (work && this.now > a.t) { this.godFirstCoffee = true; e.ai = { s: 'coffee', path: null }; this.say(e, pick(['Coffee.', 'I require coffee.', 'Let there be coffee.'])); }
+      return;
+    }
+    if (a.s === 'coffee') {
+      if (!a.path) this.goto(e, this.coffeeSpot());
+      if (this.walkPath(e, sp, dt)) { e.ai = { s: 'sip', t: this.now + rnd(6, 9) }; const cg = this.byCid('coffeegirl'); if (cg) { e.fa = Math.atan2(cg.y - e.y, cg.x - e.x); e.dir = dirFrom(cg.x - e.x, cg.y - e.y, e.dir); this.say(e, pick(['...is that music?', 'What are you listening to.', 'Good coffee. Good coffee.', '*stares at the pot*'])); } }
+      return;
+    }
+    if (a.s === 'sip') { e.moving = false; if (this.now > a.t) e.ai = { s: 'back', path: null }; }
+  }
+  coffeeSpot() {
+    if (this._coffeeSpot) return this._coffeeSpot;
+    const cg = this.byCid('coffeegirl'); const c = cg ? { x: cg.home.x, y: cg.home.y } : { x: 19.5, y: 20.5 };
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1]]) if (!blocked(this.grid, c.x + dx, c.y + dy, 0.3)) return (this._coffeeSpot = { x: c.x + dx, y: c.y + dy });
+    return (this._coffeeSpot = c);
   }
 
   allyTricks(f, r) {
