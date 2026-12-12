@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   MAP_W, MAP_H, AREAS, TABLE_LAYOUTS, TICK_MS, SNAP_EVERY, DAY_SECONDS, SPEED, CONE_RANGE, CONE_HALF, WITNESS_RANGE,
   CATCH_DIST, METER_GOAL, CHARS, PLAYABLE, COOLDOWNS, EVIL_MULT, LINES, TASKS, DISH, HR_QUESTIONS, WORKSHOPS, STARTUPS,
-  CHAT_RANGE, WHISPER_RANGE, MAP_ROWS, WEEK_DAYS, DAY_LONG, GAIN, DIFFICULTY, FLAP_AT, FLAP_LESSONS, ONBOARD_UNTIL, ONBOARD_SPEED, ESCALATE, RAMBLES, findHides, HIDE_NAMES, MANDATORS, MINIGAMES, CHARGE, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, blocked, los, astar, findStations, chairs, dirFrom, DIR_VEC, inArea, solidAt,
+  CHAT_RANGE, WHISPER_RANGE, MAP_ROWS, WEEK_DAYS, DAY_LONG, GAIN, DIFFICULTY, FLAP_AT, FLAP_LESSONS, ONBOARD_UNTIL, ONBOARD_SPEED, ESCALATE, RAMBLES, findHides, HIDE_NAMES, MANDATORS, SABOTAGE, MINIGAMES, CHARGE, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, blocked, los, astar, findStations, chairs, dirFrom, DIR_VEC, inArea, solidAt,
 } from '../public/shared/game.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -509,6 +509,12 @@ export class GameRoom extends DurableObject {
         if (!st || (this.phase !== 'work' && this.phase !== 'finale')) return deny('no sink');
         e.inMg = { kind: 'dish', mg: 'dish', st, t0: this.now }; return;
       }
+      if (m.kind === 'sab') {
+        const S = SABOTAGE[m.type]; if (!S || (this.phase !== 'work' && this.phase !== 'finale')) return deny('no');
+        const st = this.stations.find((q) => q.type === m.type && (S.tx == null || q.tx === S.tx) && Math.hypot(e.x - q.sx, e.y - q.sy) < 1.9);
+        if (!st || this.isBroken(st)) return deny('broken');
+        e.inMg = { kind: 'sab', mg: S.mg, st, t0: this.now }; return;
+      }
       if (m.kind === 'ritual') {
         const i = m.i | 0; const r = RITUAL[i];
         if (this.phase !== 'finale' || !r || this.ritual[i] >= 8 || dist(e, r) > 1.5) return deny('no ritual');
@@ -539,6 +545,7 @@ export class GameRoom extends DurableObject {
       e.inMg = null;
       if (g.kind === 'task') { const t = this.tasks.find((x) => x.n === g.n); if (t) this.completeTask(e, t); e.mgSaved.delete(g.n); }
       else if (g.kind === 'dish') this.addDish(e);
+      else if (g.kind === 'sab') this.sabotage(e, g.st);
       else if (g.kind === 'ritual') { this.ritual[g.i] = 8; this.toast(`${CHARS[e.cid].name} completed a ritual circle (${this.ritual.filter((r) => r >= 8).length}/3).`, 'task'); if (this.ritual.every((r) => r >= 8)) this.endDay(true); }
     }
   }
@@ -571,6 +578,24 @@ export class GameRoom extends DurableObject {
 
   isBroken(st) { const u = this.broken.get(`${st.tx},${st.ty}`); return !!u && u > this.now; }
   breakStation(st, secs = 60) { this.broken.set(`${st.tx},${st.ty}`, this.now + secs); this.ev({ k: 'fx', fx: 'boom', x: st.x, y: st.y }); }
+
+  // ---------------------------------------------------------------- office sabotage (anyone, any team)
+  sabotage(e, st) {
+    if (this.isBroken(st)) return;
+    const g = GAIN.sabotage * this.D.gain; this.meter += g; this.stat(e, 'evil', g); this.stat(e, 'sabotage');
+    if (e.ctrl === 'human') e.charge = Math.min(100, (e.charge || 0) + 10);
+    this.breakStation(st, 120);
+    const lure = (n, line) => { const fs = [...this.ents.values()].filter((f) => f.kind === 'fac' && f.cid !== 'god' && f.ai.s !== 'hr' && f.ai.s !== 'chase' && !f.hidden).sort((a, b) => dist(a, st) - dist(b, st)).slice(0, n); fs.forEach((f, i) => { this.investigate(f, { x: st.sx, y: st.sy }); if (!i) this.say(f, line, 'shout'); }); };
+    switch (st.type) {
+      case 'C': this.noCoffeeUntil = this.now + 60; this.toast('Someone UNPLUGGED the coffee machine. The facilitators are... slower. (60s)', 'good'); break;
+      case 'R': lure(2, 'WHO JAMMED THE COPIER.'); this.toast(`The copier is jammed. Facilitators are on their way to it. (+${g.toFixed(1)}%)`, 'good'); break;
+      case 'M': lure(2, 'Is someone microwaving FISH?'); this.toast('Fish in the microwave. The whole floor smells. They are coming to sniff it out.', 'good'); break;
+      case 'F': { const s2 = [...this.ents.values()].find((o) => o.homeChair && !o.hidden); if (s2) this.say(s2, 'WHO ATE MY LUNCH', 'shout'); this.toast(`Fridge labels swapped. Lunch chaos. (+${g.toFixed(1)}%)`, 'good'); break; }
+      case 'w': this.toast(`The water cooler is salted. Hydration is a choice now. (+${g.toFixed(1)}%)`, 'good'); break;
+      case 'G': { const god = this.byCid('god'); if (god) this.say(god, 'Who touched my stapler.', 'shout'); this.toast(`God's stapler is GONE. (+${g.toFixed(1)}%)`, 'good'); break; }
+    }
+    this.ev({ k: 'fx', fx: 'done', x: st.x, y: st.y });
+  }
 
   // ---------------------------------------------------------------- office stress
   bumpStress(v) {
@@ -1225,7 +1250,7 @@ export class GameRoom extends DurableObject {
     if (e.cid === 'god' && e.ai.s !== 'godmode' && e.ai.s !== 'shadow' && !(e.ai.s === 'hold' && this.now < e.ai.t)) return this.aiGod(e, dt);
     this.inspectSaved(e);
     if (stressLevel(this.stress) >= 4 && Math.random() < dt / 6) this.say(e, pick(['*chugs coffee*', '*CHUGS COFFEE*', 'MORE COFFEE.', 'I HAVE NEVER BEEN MORE AWAKE.']), 'shout');
-    const a = e.ai; const sp = (e.cid === 'labaddie' ? SPEED * 1.12 : SPEED * 0.95) * (this.phase === 'work' || this.phase === 'finale' ? this.E.speed * STRESS_LEVELS[stressLevel(this.stress)].speed : 1);
+    const a = e.ai; const sp = (this.now < (this.noCoffeeUntil || 0) ? 0.85 : 1) * (e.cid === 'labaddie' ? SPEED * 1.12 : SPEED * 0.95) * (this.phase === 'work' || this.phase === 'finale' ? this.E.speed * STRESS_LEVELS[stressLevel(this.stress)].speed : 1);
     if (this.phase === 'lobby' || this.phase === 'end' || this.phase === 'briefing') {
       if (a.s === 'hold' && this.now < a.t) { e.moving = false; return; }
       if (!a.path || !a.path.length) { if (this.now > (a.t || 0)) { this.goto(e, this.randomWalkable()); a.t = this.now + rnd(4, 9); } }
@@ -1256,7 +1281,7 @@ export class GameRoom extends DurableObject {
       if (this.now - a.seenAt > GIVEUP[stressLevel(this.stress)]) { this.say(e, 'Hm. Where did they go?'); if (r.ctrl === 'human') { r.charge = Math.min(100, (r.charge || 0) + CHARGE.escape); this.send(r.owner, { t: 'toast', text: `Escaped! (+${CHARGE.escape} special charge)`, kind: 'good' }); } e.ai = { s: 'investigate', to: a.last, path: null, t: this.now + 6 }; return; }
       if (this.now > (a.repath || 0)) { this.goto(e, see ? r : a.last); a.repath = this.now + 0.45; }
       { const L = stressLevel(this.stress); const base = SPEED * (e.cid === 'labaddie' ? 0.9 : 0.82) * this.D.chase * this.E.speed * STRESS_LEVELS[L].speed;
-        this.walkPath(e, Math.min(base, SPEED * CHASE_CAP[L]), dt); }   // you can outrun them (barely), unless the office is at max stress
+        this.walkPath(e, Math.min(base, SPEED * CHASE_CAP[L]) * (this.now < (this.noCoffeeUntil || 0) ? 0.85 : 1), dt); }   // you can outrun them (barely), unless the office is at max stress
       if (dist(e, r) < CATCH_DIST) this.catch_(e, r);
       this.allyTricks(e, r);
       return;

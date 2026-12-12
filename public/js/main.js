@@ -1,7 +1,7 @@
 // 3D Evil Residency — client.
 import {
   TILE, MAP_W, MAP_H, MAP_ROWS, TABLE_LAYOUTS, CHARS, PLAYABLE, COOLDOWNS, SPEED, LIGHT, CONE_RANGE, CONE_HALF, HEAR_VOICE, WHISPER_RANGE,
-  BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, WEEK_DAYS, DAY_NAMES, DAY_LONG, DIFFICULTY, MINIGAMES, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations, findHides, HIDE_NAMES, MANDATORS,
+  BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, WEEK_DAYS, DAY_NAMES, DAY_LONG, DIFFICULTY, MINIGAMES, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations, findHides, HIDE_NAMES, MANDATORS, SABOTAGE,
 } from '../shared/game.js';
 import { initAudio, sfx, speak, setTension, toggleMusic, toggleTTS, footstep, audioCtx } from './audio.js';
 import { Voice } from './voice.js';
@@ -343,8 +343,10 @@ function openNearestMinigame() {
   const t = nearestTask();
   if (t) { if (isBrokenAt(t.x, t.y)) { toast('That machine is broken. Give it a minute.', 'warn'); return; } return startMg(t.mg || 'dish', { kind: 'task', n: t.n }, mgCache[t.n] || null, { client: t.client }); }
   if (nearSink()) return startMg('dish', { kind: 'dish' }, null);
+  const sb = nearSab(); if (sb) { if (isBrokenAt(sb.x, sb.y)) { toast('Already sabotaged. Give it a couple of minutes.', 'warn'); return; } return startMg(SABOTAGE[sb.type].mg, { kind: 'sab', type: sb.type }, null, { sab: sb.type, client: 'The Office' }); }
   if (nearHide()) return send({ t: 'hide' });
 }
+function nearSab() { return STATIONS.find((s) => SABOTAGE[s.type] && (SABOTAGE[s.type].tx == null || s.tx === SABOTAGE[s.type].tx) && Math.hypot(s.sx - local.x, s.sy - local.y) < 1.5); }
 function myTeam() { const me = S.ents.get(S.myEid); const tm = S.week && S.week.teams; return me && tm ? tm.findIndex((p) => p.includes(me.cid)) : -1; }
 function myMandator() { const t = myTeam(); return t >= 0 && S.week.mand ? MANDATORS[S.week.mand[t]] : null; }
 function nearHide() { return HIDES.find((h) => Math.hypot(h.ax - local.x, h.ay - local.y) < 1.4); }
@@ -1067,7 +1069,7 @@ function drawHUD(t) {
     // tasks
     { const M = myMandator(); const h = $('#tasks .h'); const txt = M ? `EVIL TASKS · ${M.company}` : 'EVIL TASKS'; if (h.textContent !== txt) h.textContent = txt; }
     const tl = $('#tasklist');
-    tl.innerHTML = S.tasks.map((k) => { const pc = Math.round(Math.max(k.p || 0, (mgCache[k.n] && mgCache[k.n].__p) || 0) * 100); return `<div class="task"><span class="c">${escapeHtml(k.client)}:</span> ${escapeHtml(k.text)}<div class="prog"><span>0%</span><div class="bar"><i style="width:${pc}%"></i></div><span>${pc ? pc + '%' : '100%'}</span></div></div>`; }).join('') + (S.phase === 'work' || S.phase === 'finale' ? `<div class="task dish"><span class="c">The Office:</span> Leave a dirty dish in the sink (∞) · pile: ${S.dishes}</div>` : '<div class="task dish">Tasks appear when the workday starts.</div>');
+    tl.innerHTML = S.tasks.map((k) => { const pc = Math.round(Math.max(k.p || 0, (mgCache[k.n] && mgCache[k.n].__p) || 0) * 100); return `<div class="task"><span class="c">${escapeHtml(k.client)}:</span> ${escapeHtml(k.text)}<div class="prog"><span>0%</span><div class="bar"><i style="width:${pc}%"></i></div><span>${pc ? pc + '%' : '100%'}</span></div></div>`; }).join('') + (S.phase === 'work' || S.phase === 'finale' ? `<div class="task dish"><span class="c">The Office:</span> Leave a dirty dish in the sink (∞) · pile: ${S.dishes}</div><div class="task dish"><span class="c">Sabotage (anyone):</span> coffee machine · copier · microwave · fridge · water cooler · God's stapler</div>` : '<div class="task dish">Tasks appear when the workday starts.</div>');
     // powers
     const cd = COOLDOWNS[me.cid] || {}; const pw = $('#powers'); const names = CHARS[me.cid].powers || {};
     pw.innerHTML = ['F', 'G'].filter((k) => cd[k]).map((k) => { const left = S.me && S.me.cd ? S.me.cd[k] || 0 : 0; return `<div class="pw"><b>[${k}] ${names[k] || ''}</b>${left > 0 ? `<div class="cd">${Math.ceil(left)}</div>` : ''}</div>`; }).join('') + (SPECIALS[me.cid] ? `<div class="pw special ${S.me && S.me.charge >= 100 ? 'ready' : ''}"><b>[G] ${SPECIALS[me.cid]}</b>${S.me && S.me.charge >= 100 ? 'READY' : `charging ${S.me ? S.me.charge : 0}%`}<div class="chg" style="width:${S.me ? S.me.charge : 0}%"></div></div>` : '') + `<div class="pw"><b>[Q] WHISPER</b>no sweatpants please</div>`;
@@ -1082,6 +1084,7 @@ function drawHUD(t) {
       else if (S.rit) pr = `FREE ROCKY BRO: get to the cage (${S.rit.pres.length}/${S.rit.req.length} players there)`;
       else if (tk) pr = isBrokenAt(tk.x, tk.y) ? 'BROKEN (sparks). Come back in a minute.' : `PRESS E: ${tk.text}${mgCache[tk.n] ? ' (resume)' : ''}`;
       else if ((S.phase === 'work' || S.phase === 'finale') && nearSink()) pr = 'PRESS E: leave a dirty dish';
+      else if ((S.phase === 'work' || S.phase === 'finale') && nearSab()) { const sb = nearSab(); pr = isBrokenAt(sb.x, sb.y) ? 'already sabotaged' : `PRESS E: SABOTAGE (${SABOTAGE[sb.type].label})`; }
       else if ((S.phase === 'work' || S.phase === 'finale') && nearHide()) pr = `PRESS E: hide in ${HIDE_NAMES[nearHide().kind]}`;
     }
     if (!pr && (S.phase === 'work' || S.phase === 'finale') && !minigameOpen()) pr = (me.fl & 2) ? 'EVIL MODE: you are glowing. anyone looking can see it.' : '';

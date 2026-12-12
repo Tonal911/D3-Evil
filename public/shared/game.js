@@ -20,7 +20,7 @@ export const ONBOARD_UNTIL = 0.5;       // after a lost week, Monday 9am-1pm is 
 export const ONBOARD_SPEED = 3;         // ...but the clock runs 3x so it's ~80 real seconds
 // each failed week in a row escalates (max 3): faster, sharper facilitators, longer cooldowns
 export const ESCALATE = (L) => ({ speed: 1 + 0.15 * L, cone: 0.9 * L, half: 0.12 * L, cd: 1 + 0.5 * L, react: L });           // Friday 4:00pm: everyone gets pulled into the FLAP
-export const GAIN = { task: 0.12, dish: 0.12, dishAI: 0.05, workshop: 0.04, workshopAI: 0.012, note: 0.35, aiMult: 0.22, caughtPenalty: 1.5, seedDrain: 0.005, special: 2.5, power: 0.4 };
+export const GAIN = { task: 0.12, dish: 0.12, dishAI: 0.05, workshop: 0.04, workshopAI: 0.012, note: 0.35, aiMult: 0.22, caughtPenalty: 1.5, seedDrain: 0.005, special: 2.5, power: 0.4, sabotage: 1.6 };
 export const SPEED = 4.2;             // tiles / s
 export const RADIUS = 0.3;            // collision radius (tiles)
 export const LIGHT = 5.2;             // light radius (tiles)
@@ -198,6 +198,7 @@ export const MINIGAMES = {
   buildchair:   { client: 'Plastic Girls', title: 'Build the Chair', st: 'd', gain: 4, min: 6, how: 'Click a plastic block, then click where it goes in the chair outline. R rotates. Fill the chair.' },
   zoomcall:     { client: '*', any: true, title: 'Stakeholder Interview', st: 'd', gain: 4, min: 8, how: 'Their attention drains FAST. Mash any keys to type a dumb question, ENTER to send it. Shake your mouse like crazy. Yell into your mic. If it hits zero they leave the call. Keep them 15s.' },
   reskill:      { client: 'Back2Work', title: 'Reskill the Workforce', st: 'd', gain: 4, min: 6, how: 'Send each person to a gig with NO skill icons in common with theirs. Click the gig or press 1-6.' },
+  sabotage:     { client: 'The Office', title: 'Office Sabotage', st: '*', gain: 0, min: 2, how: 'Anyone can do it. Punch in the arrow sequence FAST to wreck it. It adds evil, and the office reacts.' },
   stapler:      { client: 'God', title: "Steal God's Stapler", st: 'G', gain: 9, min: 6, how: "Reach toward the stapler. Only grab (SPACE) while God's hand is lifted. Pull back without touching anything." },
   // special-purpose
   dish:         { client: 'The Office', title: 'Leave a Dirty Dish', st: 'S', gain: 1, min: 1.5, infinite: true, how: 'Press LEFT, RIGHT, LEFT, RIGHT... to smear the dish. Then it goes on the pile.' },
@@ -220,7 +221,16 @@ export const MANDATORS = {
 };
 delete MANDATORS.plasticgirls;
 export const TEAM_SIZE = 4;
-export const TASK_POOL = Object.keys(MINIGAMES).filter((k) => !['dish', 'ritual', 'notes', 'spaghetti'].includes(k));
+export const TASK_POOL = Object.keys(MINIGAMES).filter((k) => !['dish', 'ritual', 'notes', 'spaghetti', 'sabotage', 'stapler'].includes(k));
+// Office sabotage: any team, any time. Station type -> what you do (God's stapler is the one on his desk).
+export const SABOTAGE = {
+  C: { mg: 'sabotage', label: 'unplug the coffee machine' },
+  R: { mg: 'sabotage', label: 'jam the copier' },
+  M: { mg: 'sabotage', label: 'microwave a fish' },
+  F: { mg: 'sabotage', label: 'swap the fridge labels' },
+  w: { mg: 'sabotage', label: 'salt the water cooler' },
+  G: { mg: 'stapler', label: "steal God's stapler", tx: 23 },
+};
 // server task defs (AI coworkers still 'hold' for dur seconds; humans play the minigame)
 export const TASKS = TASK_POOL.map((id) => ({ id, mg: id, any: !!MINIGAMES[id].any, client: MINIGAMES[id].client, text: MINIGAMES[id].title, st: MINIGAMES[id].st, dur: MINIGAMES[id].min * 2, gain: MINIGAMES[id].gain, special: MINIGAMES[id].client === 'Seed Guy' ? 'seed' : undefined }));
 export const DISH = { id: 'dish', mg: 'dish', client: 'The Office', text: 'Leave a dirty dish in the sink', st: 'S', dur: 1.6, gain: 1, infinite: true };
