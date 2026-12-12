@@ -19,6 +19,8 @@ const CHASE_CAP = [0.9, 0.95, 1.0, 1.06, 1.12];   // chase speed ceiling vs the 
 const GIVEUP = [2.2, 3, 4, 5.5, 7];                 // seconds out of sight before a chaser gives up and searches
 const SEARCH_CHANCE = [0.15, 0.3, 0.45, 0.65, 0.8]; // after searching an area, chance they check a hiding spot with someone in it
 const HEAR_RANGE = 10, HIDE_MAX = 35;
+const STRESS_DECAY = 0.2, STRESS_CATCH = 10;   // stress drains ~12/min; every catch adds 10. Too many catches -> God's Wrath
+const WRATH_C = { x: 12.5, y: 35.2 };
 const GOD_DESK = { x: 21.5, y: 7.6 }, GOD_SIGHT = 4.5;   // God barely looks up: only direct, close sight
 
 export class GameRoom extends DurableObject {
@@ -184,7 +186,7 @@ export class GameRoom extends DurableObject {
     e.hold = !!m.hold; e.aim = typeof m.aim === 'number' ? m.aim : null;
   }
 
-  isLocked(e) { return this.now < e.stunUntil || !!e.jail || e.hidden || ((this.workshop || this.flap || this.onboard || this.checkin || this.now < this.alarmUntil) && e.kind === 'res' && !e.jail); }
+  isLocked(e) { return !!this.wrath || this.now < e.stunUntil || !!e.jail || e.hidden || ((this.workshop || this.flap || this.onboard || this.checkin || this.now < this.alarmUntil) && e.kind === 'res' && !e.jail); }
 
   debug(me, m) {
     if (m.cmd === 'meter') this.meter = +m.v;
@@ -195,6 +197,7 @@ export class GameRoom extends DurableObject {
     if (m.cmd === 'tp' && me) this.teleport(me, +m.x, +m.y);
     if (m.cmd === 'cat') this.releaseCaterpillar();
     if (m.cmd === 'fac') { const f = this.byCid(m.cid || 'labaddie'); this.teleport(f, +m.x, +m.y); f.ai = { s: 'idle', t: this.now + 1 }; }
+    if (m.cmd === 'wrath') this.bumpStress(100);
     if (m.cmd === 'godcoffee') { const g = this.byCid('god'); if (g.ai.s === 'desk') g.ai.t = 0; }
     if (m.cmd === 'charge' && me) me.charge = 100;
     if (m.cmd === 'wd') { this.week.day = +m.v; this.sendRoster(); }
@@ -358,6 +361,7 @@ export class GameRoom extends DurableObject {
       if (this.onboard) this.updateOnboarding();
       if (this.week.day >= WEEK_DAYS && this.day >= DAY_SECONDS * FLAP_AT && !this.flap && !this.result) this.startFlap();
       if (this.day >= DAY_SECONDS && !this.result) this.endDay(false);
+      if (this.wrath) { this.updateWrath(dt); return; }
       if (this.phase === 'work') this.aiTopUp(dt);
       this.updateHiding();
     }
@@ -563,7 +567,8 @@ export class GameRoom extends DurableObject {
     this.stress = Math.min(100, this.stress + v);
     const L = stressLevel(this.stress);
     if (L > this.lastStressL) {
-      const msg = ['', 'Office stress: TENSE. They are looking around more.', 'Office stress: ON EDGE. Everyone is jumpy. God has left the desk.', 'CODE RED. They are sweeping the office. Anyone walking around looks guilty.', 'MAX STRESS. The facilitators are chugging coffee and SPRINTING.'][L];
+      const msg = ['', 'Office stress: TENSE. They are looking around more.', 'Office stress: ON EDGE. Everyone is jumpy. God has left the desk.', 'CODE RED. They are sweeping the office and running fast. One more slip and God loses it.', 'MAX STRESS.'][L];
+      if (L >= 4 && this.phase === 'work' && !this.wrath) { this.startWrath(); return; }
       this.toast(msg, 'warn'); this.ev({ k: 'stress', level: L });
     }
     this.lastStressL = L;
@@ -572,7 +577,7 @@ export class GameRoom extends DurableObject {
   updateStress(dt) {
     if (this.now < this.boloUntil) return;
     if (this.stressDebt > 0) { const d = this.stressDebt; this.stressDebt = 0; this.bumpStress(d); }
-    this.stress = Math.max(0, this.stress - dt * 0.6);
+    this.stress = Math.max(0, this.stress - dt * STRESS_DECAY);
     const L = stressLevel(this.stress); if (L < this.lastStressL) this.lastStressL = L;
     if (this.alarmEndsAt && this.now > this.alarmEndsAt) { this.alarmEndsAt = 0; this.fireAlarm(); }
   }
@@ -771,7 +776,7 @@ export class GameRoom extends DurableObject {
       for (const o of this.ents.values()) if (o !== f && o.kind === 'fac' && o.ai.target === r.id) o.ai = { s: 'idle', t: this.now + 2 };
       this.toast('Papa is being SHADOWED for 20s. Stay away from Papa.', 'warn'); return;
     }
-    this.bumpStress(2);
+    this.bumpStress(STRESS_CATCH);
     let base = this.phase === 'finale' ? 14 : 30;
     const papa = this.byCid('papa'); if (papa && dist(papa, r) < 4) { base += 15; this.toast(`${CHARS[r.cid].name} caught near Papa: guilt by association (+15s)`, 'warn'); }
     if (f.cid === 'god') { base *= 2; this.ev({ k: 'fx', fx: 'lightning', x: r.x, y: r.y }); this.say(f, pick(LINES.godcatch), 'shout'); }
@@ -1094,7 +1099,7 @@ export class GameRoom extends DurableObject {
     const required = [...this.ents.values()].filter((e) => e.kind === 'res' && e.ctrl === 'human' && !e.jail && !e.hidden);
     const present = required.filter((e) => dist(e, C) < 2.6);
     T.required = required.map((e) => e.id); T.present = present.map((e) => e.id);
-    this.stress = Math.min(100, this.stress + dt * 0.8);            // the closer to freedom, the more frantic they get
+    this.stress = Math.min(95, this.stress + dt * 0.8);            // the closer to freedom, the more frantic they get
     if (!required.length || present.length < required.length) { T.cur = null; return; }
     if (T.cur && this.now > T.cur.until) {
       const ok = required.every((e) => T.cur.hits.has(e.id)) && !T.cur.miss;
@@ -1138,7 +1143,7 @@ export class GameRoom extends DurableObject {
     }
   }
 
-  endDay(win, afterFlap = false) {
+  endDay(win, afterFlap = false, fired = false) {
     if (this.result) return;
     this.result = win ? 'win' : 'lose'; this.phase = 'end'; this.phaseUntil = this.now + 18;
     const gained = Math.round((this.meter - this.dayStartMeter) * 10) / 10;
@@ -1148,10 +1153,10 @@ export class GameRoom extends DurableObject {
       kind = 'win'; this.cageOpen = true;
       this.toast(`ROCKY BRO IS FREE (on ${dayName}). Perfect calm. Perfect peace. Perfect evil.`, 'big');
       this.week = this.newWeek(this.week.diff, { num: (this.week.num || 1) + 1, level: 0 });
-    } else if (this.week.day >= WEEK_DAYS || afterFlap) {
-      kind = 'weeklost';
+    } else if (fired || this.week.day >= WEEK_DAYS || afterFlap) {
+      kind = fired ? 'fired' : 'weeklost';
       const lv = Math.min(3, (this.week.level || 0) + 1), half = Math.floor(this.meter / 2);
-      this.toast(`Friday, 5:00pm. The week is over. Rocky Bro stays in the cage. The meter gets CUT IN HALF (${half}%). Week ${(this.week.num || 1) + 1}: they're watching harder now.`, 'big');
+      this.toast(fired ? `YOU'RE ALL FIRED. The week is over. The meter gets CUT IN HALF (${half}%). Week ${(this.week.num || 1) + 1}: they're watching harder now.` : `Friday, 5:00pm. The week is over. Rocky Bro stays in the cage. The meter gets CUT IN HALF (${half}%). Week ${(this.week.num || 1) + 1}: they're watching harder now.`, 'big');
       this.week = this.newWeek(this.week.diff, { num: (this.week.num || 1) + 1, level: lv, meter: half, onboarding: true });
     } else {
       kind = 'dayover';
@@ -1312,6 +1317,36 @@ export class GameRoom extends DurableObject {
     const cg = this.byCid('coffeegirl'); const c = cg ? { x: cg.home.x, y: cg.home.y } : { x: 19.5, y: 20.5 };
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1]]) if (!blocked(this.grid, c.x + dx, c.y + dy, 0.3)) return (this._coffeeSpot = { x: c.x + dx, y: c.y + dy });
     return (this._coffeeSpot = c);
+  }
+
+  // ---------------------------------------------------------------- GOD'S WRATH (max stress = you're all fired)
+  startWrath() {
+    const god = this.byCid('god');
+    this.wrath = { t0: this.now, boom: false, from: { x: god.x, y: god.y }, people: [] };
+    this.toast('MAX STRESS. GOD HAS HAD ENOUGH.', 'big'); this.ev({ k: 'wrath', stage: 'start' });
+    this.workshop = null; this.checkin = null;
+    const res = [...this.ents.values()].filter((e) => e.kind === 'res');
+    res.forEach((e, i) => {
+      if (e.hideSpot != null) this.unhide(e); if (e.jail) e.jail = null; this.closeMg(e);
+      const a = (i / res.length) * Math.PI * 2; e.hidden = false;
+      this.wrath.people.push({ id: e.id, from: { x: e.x, y: e.y }, to: { x: WRATH_C.x + Math.cos(a) * 2.4, y: WRATH_C.y + Math.sin(a) * 1.8 }, a, v: 0 });
+    });
+    for (const e of this.ents.values()) if (e.kind === 'fac') e.ai = { s: 'hold', t: this.now + 999 };
+    god.ai = { s: 'godmode', t: this.now + 999 }; god.powerUntil = this.now + 999;
+  }
+  updateWrath(dt) {
+    const W = this.wrath, t = this.now - W.t0, god = this.byCid('god');
+    const ease = (k) => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
+    // God strides to the middle of the office (0-3s), everyone gets dragged into a ring around him (1-4s)
+    const kg = ease(t / 3); god.x = W.from.x + (WRATH_C.x - W.from.x) * kg; god.y = W.from.y + (WRATH_C.y - W.from.y) * kg; god.moving = t < 3; god.dir = 0;
+    for (const p of W.people) {
+      const e = this.ents.get(p.id); if (!e) continue;
+      if (!W.boom) { const k = ease((t - 1) / 3); e.x = p.from.x + (p.to.x - p.from.x) * k; e.y = p.from.y + (p.to.y - p.from.y) * k; e.moving = k > 0 && k < 1; e.dir = dirFrom(WRATH_C.x - e.x, WRATH_C.y - e.y, e.dir); e.stunUntil = this.now + 1; }
+      else { p.v *= Math.pow(0.35, dt); e.x = Math.max(1, Math.min(MAP_W - 2, e.x + Math.cos(p.a) * p.v * dt)); e.y = Math.max(1, Math.min(MAP_H - 2, e.y + Math.sin(p.a) * p.v * dt)); e.stunUntil = this.now + 1; }
+    }
+    if (t > 4 && !W.charged) { W.charged = true; this.say(god, 'ENOUGH.', 'shout'); this.ev({ k: 'wrath', stage: 'charge' }); }
+    if (t > 6.5 && !W.boom) { W.boom = true; for (const p of W.people) p.v = 30 + Math.random() * 10; god.hidden = true; this.ev({ k: 'wrath', stage: 'boom', x: WRATH_C.x, y: WRATH_C.y }); }
+    if (t > 11 && !this.result) { god.hidden = false; this.wrath = null; this.endDay(false, false, true); }
   }
 
   // ---------------------------------------------------------------- hiding
@@ -1484,7 +1519,7 @@ export class GameRoom extends DurableObject {
       if (this.now < this.seedSabotagedUntil) { if (Math.random() < dt / 8) this.say(e, pick(['my seeds...', 'who DID this', '*sulks*'])); return this.aiWander(e, dt, 0.4); }
       if (a.s === 'seed') {
         e.moving = false;
-        if (this.phase === 'work') this.meter = Math.max(0, this.meter - dt * GAIN.seedDrain);
+        // (Seed Guy no longer drains the meter)
         if (this.now > a.t) e.ai = { s: 'idle', t: 0 };
         return;
       }
@@ -1547,7 +1582,7 @@ export class GameRoom extends DurableObject {
       ents.push([e.id, e.cid, Math.round(e.x * 100), Math.round(e.y * 100), e.dir, e.anim, fl, Math.round((e.fa || 0) * 100), e.fp]);
     }
     const snap = {
-      t: 's', ph: this.phase, day: Math.round(this.day), wd: this.week.day, cr: this.D.cone + this.E.cone, chf: CONE_HALF + this.E.half, fl: this.flap ? 1 : 0, st: Math.round(this.stress), bolo: Math.max(0, Math.round((this.boloUntil - this.now) * 10) / 10), br: [...this.broken].filter(([, u]) => u > this.now).map(([k]) => k), ci: this.checkin ? { monday: this.checkin.monday, step: this.checkin.step, round: this.checkin.round } : null, ob: this.onboard ? { cid: this.onboard.cid, nod: !!this.onboard.nod } : null, m: Math.round(this.meter * 10) / 10, dishes: this.dishes, ents,
+      t: 's', ph: this.phase, day: Math.round(this.day), wd: this.week.day, cr: this.D.cone + this.E.cone, chf: CONE_HALF + this.E.half, fl: this.flap ? 1 : 0, wr: this.wrath ? Math.round((this.now - this.wrath.t0) * 10) / 10 : 0, st: Math.round(this.stress), bolo: Math.max(0, Math.round((this.boloUntil - this.now) * 10) / 10), br: [...this.broken].filter(([, u]) => u > this.now).map(([k]) => k), ci: this.checkin ? { monday: this.checkin.monday, step: this.checkin.step, round: this.checkin.round } : null, ob: this.onboard ? { cid: this.onboard.cid, nod: !!this.onboard.nod } : null, m: Math.round(this.meter * 10) / 10, dishes: this.dishes, ents,
       sm: this.smokes.map((s) => [Math.round(s.x * 10), Math.round(s.y * 10), s.r]), pr: this.projectiles.map((p) => [p.kind, Math.round(p.x * 100), Math.round(p.y * 100)]),
       cat: this.caterpillar ? [Math.round(this.caterpillar.x * 100), Math.round(this.caterpillar.y * 100), this.caterpillar.dir || 0, this.caterpillar.boss ? 1 : 0, this.now < this.caterpillar.stunUntil ? 1 : 0] : null,
       rit: this.phase === 'finale' ? { stage: this.team.stage, need: this.team.need, rune: this.team.cur ? this.team.cur.rune : null, left: this.team.cur ? Math.max(0, Math.round((this.team.cur.until - this.now) * 1000)) : 0, win: this.team.cur ? this.team.cur.win : 1, req: this.team.required || [], pres: this.team.present || [], hits: this.team.cur ? [...this.team.cur.hits] : [] } : null, cage: this.cageOpen ? 1 : 0,

@@ -83,7 +83,7 @@ function onSnap(m) {
   S.snaps.push({ t: now, ents: m.ents }); if (S.snaps.length > 6) S.snaps.shift();
   if (m.ph !== S.phase) { S.phase = m.ph; }
   if (m.lay !== undefined && m.lay !== S.layout) setLayout(m.lay);
-  S.meter = m.m; S.day = m.day; S.wd = m.wd || 1; S.cr = m.cr || CONE_RANGE; S.flapOn = m.fl; S.stress = m.st || 0; S.bolo = m.bolo || 0; S.broken = m.br || []; S.chf = m.chf || CONE_HALF; S.ob = m.ob || null; S.ci = m.ci || null; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
+  S.meter = m.m; S.day = m.day; S.wd = m.wd || 1; S.cr = m.cr || CONE_RANGE; S.flapOn = m.fl; S.wr = m.wr || 0; S.stress = m.st || 0; S.bolo = m.bolo || 0; S.broken = m.br || []; S.chf = m.chf || CONE_HALF; S.ob = m.ob || null; S.ci = m.ci || null; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
   if (m.tasks) S.tasks = m.tasks;
   S.me = m.me || null;
   for (const e of m.ents) {
@@ -91,6 +91,7 @@ function onSnap(m) {
     let o = S.ents.get(id); if (!o) { o = { id, cid }; S.ents.set(id, o); }
     Object.assign(o, { sx: x / 100, sy: y / 100, dir, anim, fl, fa: fa / 100, fp });
     if (id === S.myEid) {
+      if (S.wr && local.active) { local.x = x / 100; local.y = y / 100; local.moving = false; }
       if (!local.active || fp !== local.fp) { if (local.active) keys.clear(); local.x = x / 100; local.y = y / 100; local.fp = fp; local.active = true; local.dir = dir; }
     }
   }
@@ -117,8 +118,10 @@ function onEvent(ev) {
     case 'phase':
       if (ev.layout !== undefined) setLayout(ev.layout);
       if (ev.phase === 'end') {
+        S.wrathBoom = null;
         $('#endscreen').classList.remove('hidden');
         const txt = ev.kind === 'win' ? `ROCKY BRO IS FREE.<br><small>(on ${ev.day})</small><br><br>perfect calm. perfect peace. perfect evil.<br><br>no sweatpants please.`
+          : ev.kind === 'fired' ? `GAME OVER.<br><br>YOU'RE FIRED.<br><br><small>max office stress. god exploded.<br>the meter is cut in half. new week, monday.</small>`
           : ev.kind === 'weeklost' ? `FRIDAY, 5:00PM.<br><br>the week is over.<br>rocky bro stays in the cage.<br><br>new week starts monday.`
           : `${ev.day.toUpperCase()}, 5:00PM.<br><br>+${ev.gained}% evil today${ev.ai ? ` (AI coworkers: +${ev.ai}%)` : ''} · ${ev.caught} fishbowl trips<br>evil meter: ${ev.meter}%<br><br>see you ${ev.next}.`;
         $('#endtext').innerHTML = txt; ev.win ? sfx.win() : sfx.lose();
@@ -135,6 +138,11 @@ function onEvent(ev) {
       break;
     }
     case 'bolo': sfx.boom(); shake(14); break;
+    case 'wrath':
+      if (ev.stage === 'start') { sfx.lightning(); shake(10); closeMinigame('server'); }
+      if (ev.stage === 'charge') { sfx.alert(); shake(16); }
+      if (ev.stage === 'boom') { sfx.boom(); sfx.boom(); sfx.lightning(); shake(40); S.wrathBoom = { t0: performance.now(), x: ev.x, y: ev.y }; }
+      break;
     case 'stress': sfx.alert(); if (ev.level >= 3) eventCard('stress' + ev.level, STRESS_LEVELS[ev.level].name, ev.level >= 4 ? 'Facilitators are sprinting on coffee. Lay low.' : 'Facilitators see further and move faster.'); break;
     case 'checkin': if (ev.on) {
       S.pods = ev.pods; sfx.workshop();
@@ -481,7 +489,7 @@ function lerpEnts() {
     const e = S.ents.get(eb[0]); if (!e) continue;
     const ea = pa.get(eb[0]) || eb;
     const ax = ea[2] / 100, ay = ea[3] / 100, bx = eb[2] / 100, by = eb[3] / 100;
-    if (Math.hypot(bx - ax, by - ay) > 2) { e.x = bx; e.y = by; } else { e.x = ax + (bx - ax) * k; e.y = ay + (by - ay) * k; }
+    if (Math.hypot(bx - ax, by - ay) > (S.wr ? 99 : 2)) { e.x = bx; e.y = by; } else { e.x = ax + (bx - ax) * k; e.y = ay + (by - ay) * k; }
   }
   const me = S.ents.get(S.myEid);
   if (me && local.active) { me.x = local.x; me.y = local.y; me.dir = local.dir; if (!(me.fl & 1) && !(me.fl & 2)) me.anim = local.moving ? 1 : me.anim === 1 ? 0 : me.anim; }
@@ -496,7 +504,7 @@ function visible(x, y) {
 }
 function fogOn() {
   const now = performance.now();
-  if (S.bolo > 0) return false;                                                    // BOLO: everyone sees everything
+  if (S.bolo > 0 || S.wr) return false;                                                    // BOLO: everyone sees everything
   if (S.screenFx && S.screenFx.kind === 'papa' && now < S.screenFx.until) return false;   // Papa's salute: same
   if (S.godReveal && now < S.godReveal) return false;                              // God Mode kicks in: a few seconds of full sight
   return local.active && (S.phase === 'work' || S.phase === 'finale');
@@ -757,6 +765,7 @@ function frame(t) {
   drawBolo(t);
   drawScreenFx(t);
   drawHiding(t);
+  drawWrath(t);
   drawHover();
   updateVAD();
   // proximity voice volumes + tension
@@ -778,7 +787,8 @@ function frame(t) {
     }
     if (me.fl & 2) tension = Math.min(1, tension * 1.6);
     tension = Math.max(tension, (stressLevel(S.stress || 0)) * 0.08);
-    setTension(fogOn() ? tension : (S.phase === 'work' || S.phase === 'finale') ? 0.15 : 0);
+    if (S.wr) tension = 1;
+    setTension(S.wr ? 1 : fogOn() ? tension : (S.phase === 'work' || S.phase === 'finale') ? 0.15 : 0);
     if (fogOn() && tension > 0.35 && t > hbT) { hbT = t + 900 - tension * 450; sfx.heartbeat(tension); }
   }
   requestAnimationFrame(frame);
@@ -970,6 +980,28 @@ function drawHiding(t) {
   ctx.restore();
   const talking = performance.now() < vad.until;
   drawText(talking ? 'SHHH! THEY CAN HEAR YOU' : `in ${HIDE_NAMES[S.hiding.kind]}`, w / 2, cy - gap - 30, talking ? '#ff6b6b' : '#c9c3d8', 12);
+}
+function drawWrath(t) {
+  if (!S.wr && !S.wrathBoom) return;
+  const w = cv.width, h = cv.height, wr = S.wr || 99;
+  ctx.save();
+  if (wr < 6.6) {   // the whole office turns gold
+    ctx.fillStyle = `rgba(255,196,40,${0.22 + 0.1 * Math.sin(t / 90) + Math.min(0.2, wr / 30)})`; ctx.fillRect(0, 0, w, h);
+    const god = [...S.ents.values()].find((e) => e.cid === 'god');
+    if (god) { const [gx, gy] = W2S(god.x, god.y - 1); const R = Math.max(w, h);
+      for (let i = 0; i < 16; i++) { const a = t / 900 + i * Math.PI / 8; ctx.fillStyle = `rgba(255,250,210,${0.12 + 0.08 * (wr > 4 ? 2 : 1)})`; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + Math.cos(a) * R, gy + Math.sin(a) * R); ctx.lineTo(gx + Math.cos(a + 0.08) * R, gy + Math.sin(a + 0.08) * R); ctx.fill(); } }
+    if (wr < 3) drawText("MAX STRESS. GOD HAS HAD ENOUGH.", w / 2, h * 0.18, '#fff6c8', 16);
+  }
+  if (S.wrathBoom) {   // the explosion
+    const k = (performance.now() - S.wrathBoom.t0) / 1000; const [bx, by] = W2S(S.wrathBoom.x, S.wrathBoom.y - 1);
+    if (k < 2) { for (let r = 0; r < 3; r++) { const rad = (k * (900 + r * 300)) * Z / 2; ctx.strokeStyle = `rgba(255,${230 - r * 60},${120 - r * 40},${Math.max(0, 1 - k / 1.6)})`; ctx.lineWidth = (30 - r * 8) * Z / 2; ctx.beginPath(); ctx.arc(bx, by, rad, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.fillStyle = `rgba(255,255,240,${Math.max(0, 0.9 - k)})`; ctx.fillRect(0, 0, w, h); }
+    const white = Math.max(0, Math.min(1, (k - 0.8) / 2.4));       // fade to white as everyone flies
+    ctx.fillStyle = `rgba(255,255,255,${white})`; ctx.fillRect(0, 0, w, h);
+    if (k > 2.6 && S.wr) { drawText('GAME OVER', w / 2, h * 0.42, '#1c1828', 30); drawText("YOU'RE FIRED.", w / 2, h * 0.55, '#d0303a', 22); }
+    if (!S.wr && S.phase !== 'work' && k > 6) S.wrathBoom = null;
+  }
+  ctx.restore();
 }
 function drawScreenFx(t) {
   const now = performance.now();
