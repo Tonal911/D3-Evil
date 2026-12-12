@@ -19,3 +19,31 @@
 ## Privacy
 - Done: text-to-speech off by default; photo-based portraits and character sheets removed from the site.
 - Old photo-based art still exists in the git history; if the repo is public, consider making it private.
+
+## From the first live playtest (priority order)
+1. **Papa death loop (game-breaking).** A shadowing facilitator keeps re-spotting/re-tagging Papa (high-stress "walking is suspicious" rule),
+   re-starting the shadow every second, adding stress and spamming "Papa is being SHADOWED" toasts; others pile on.
+   Fix: while shadowed Papa can't be spotted/tagged; only one facilitator shadows; Papa tags add no stress; toast once.
+2. **Stress maxes almost instantly.** Mostly the Papa loop; also Code Red's "walking = suspicious" rule causes constant chases.
+   Fix: remove that rule (or Max Stress only), smaller stress per catch, faster decay.
+3. **Character keeps walking by itself after a minigame / getting caught.** Minigame/HR overlays swallow keyup, so keys stay "held"
+   (switching WASD <-> arrows "fixed" it). Fix: clear held keys whenever an overlay opens/closes or the player is teleported.
+4. **UI clutter / nothing pinned.**
+   - Toasts: collapse repeats ("x3"), max 3 on screen.
+   - Big moments (workshop, check-in, BOLO, Fishbowl): a card in the CENTRE of the screen explaining what's happening,
+     visible ~3-5 s so everyone reads it, then it fades out. First time it demands attention; later times just a small note at the top.
+     Nothing stays pinned, and the box disappears when the event ends.
+   - Remove the persistent dialog box that sits underneath what's happening (confusing).
+5. **Sync clap timing.** Countdown should be 3-2-1-CLAP with CLAP on the beat; show everyone's clap bubbles at that instant and
+   the result right after (currently results arrive ~2 s late, feels asynchronous).
+6. **Workshop minigame (notes).** Use the real La Baddie sprite (currently looks like an old lady): La Baddie with her back turned,
+   drawing on a whiteboard; black/red/blue scribbles and little drawings appear. When she turns around the board gets erased; when
+   she turns back she starts scribbling again. Pass notes only while she draws. Add the explainer card.
+7. **Text-to-speech**: off by default now; old clients need a hard refresh (Cmd+Shift+R).
+8. **Proximity voice in Zen/Firefox** likely broken (Chrome-specific audio routing). Show "Chrome recommended" in the lobby; Firefox fallback later.
+9. **Tutorial** for first-time players (once per browser): move, find an outlined task + E, bail with WASD when a cone approaches,
+   Q whisper, G special.
+10. **Coffee-pot girl**: colourful music notes floating around her head (like Minecraft note blocks).
+11. **Music**: try a purely rhythmic version: light, high-end percussion (hats/shakers/rim), no deep kicks, few melodic notes, so it
+   doesn't fight conversation. Current music adds stress that tips into confusion.
+12. **Fog of war**: less dark, more of a deep brown, softer edge contrast. Still can't see through it, but easier to orient.
