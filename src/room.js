@@ -20,6 +20,7 @@ export class GameRoom extends DurableObject {
     super(ctx, env);
     this.clients = new Map();   // cid -> {ws, name, eid, lastIn}
     this.timer = null;
+    this.hostCid = null; this.autoRoll = true; this.rollAt = 0;
     this.week = this.newWeek();
     ctx.blockConcurrencyWhile(async () => {
       const w = await ctx.storage.get('week');
@@ -94,7 +95,8 @@ export class GameRoom extends DurableObject {
     server.accept();
     this.roomName = this.roomName || new URL(request.url).searchParams.get('room') || 'main';
     const cid = crypto.randomUUID().slice(0, 8);
-    this.clients.set(cid, { ws: server, name: 'anon', eid: null });
+    this.clients.set(cid, { ws: server, name: 'anon', eid: null, ready: false });
+    if (!this.hostCid || !this.clients.has(this.hostCid)) this.hostCid = cid;
     server.addEventListener('message', (ev) => { try { this.onMsg(cid, JSON.parse(ev.data)); } catch (err) { console.log('msg err', err && err.stack); } });
     const drop = () => this.onLeave(cid);
     server.addEventListener('close', drop); server.addEventListener('error', drop);
@@ -108,8 +110,9 @@ export class GameRoom extends DurableObject {
     const c = this.clients.get(cid); if (!c) return;
     if (c.eid) { const e = this.ents.get(c.eid); if (e) { e.ctrl = 'ai'; e.owner = null; e.ai = { s: 'idle', t: 0 }; } }
     this.clients.delete(cid);
+    if (this.hostCid === cid) { this.hostCid = this.clients.keys().next().value || null; if (this.hostCid) this.toast(`${this.clients.get(this.hostCid).name} is the host now.`); }
     for (const [, o] of this.clients) this.sendTo(o, { t: 'peerleft', cid });
-    this.sendRoster();
+    this.checkReady(); this.sendRoster();
     if (this.clients.size === 0 && this.timer) { clearInterval(this.timer); this.timer = null; this.reset(); }
   }
 
@@ -122,8 +125,8 @@ export class GameRoom extends DurableObject {
 
   sendRoster() {
     const players = [];
-    for (const [cid, c] of this.clients) players.push({ cid, name: c.name, eid: c.eid, char: c.eid ? this.ents.get(c.eid)?.cid : null });
-    this.broadcast({ t: 'roster', players, phase: this.phase, week: { day: this.week.day, meter: Math.round(this.phase === 'lobby' ? this.week.meter : this.meter), log: this.week.log, diff: this.week.diff, num: this.week.num || 1, level: this.week.level || 0, onboarding: !!this.week.onboarding } });
+    for (const [cid, c] of this.clients) players.push({ cid, name: c.name, eid: c.eid, char: c.eid ? this.ents.get(c.eid)?.cid : null, ready: !!c.ready });
+    this.broadcast({ t: 'roster', players, host: this.hostCid, autoRoll: this.autoRoll, rollAt: this.rollAt ? Math.max(0, Math.ceil(this.rollAt - this.now)) : 0, phase: this.phase, week: { day: this.week.day, meter: Math.round(this.phase === 'lobby' ? this.week.meter : this.meter), log: this.week.log, diff: this.week.diff, num: this.week.num || 1, level: this.week.level || 0, onboarding: !!this.week.onboarding } });
   }
 
   // ---------------------------------------------------------------- messages
@@ -137,16 +140,18 @@ export class GameRoom extends DurableObject {
         if (!e || e.ctrl === 'human') { this.send(cid, { t: 'err', text: 'Taken.' }); break; }
         if (me) { me.ctrl = 'ai'; me.owner = null; }
         e.ctrl = 'human'; e.owner = cid; e.ai = { s: 'idle', t: 0 }; c.eid = e.id; e.fp++;
-        this.sendRoster(); break;
+        this.checkReady(); this.sendRoster(); break;
       }
-      case 'unpick': if (me) { me.ctrl = 'ai'; me.owner = null; c.eid = null; this.sendRoster(); } break;
-      case 'start': if (this.phase === 'lobby') this.startDay(); break;
-      case 'resetweek': this.resetWeek(); break;
+      case 'unpick': if (me) { me.ctrl = 'ai'; me.owner = null; c.eid = null; this.checkReady(); this.sendRoster(); } break;
+      case 'start': if (this.phase === 'lobby' && cid === this.hostCid) this.startDay(); break;
+      case 'resetweek': if (cid === this.hostCid) this.resetWeek(); break;
+      case 'ready': c.ready = !!m.v; this.checkReady(); this.sendRoster(); break;
+      case 'autoroll': if (cid === this.hostCid) { this.autoRoll = !!m.v; this.toast(`Auto-start ${this.autoRoll ? 'ON: the day starts when everyone is ready' : 'OFF: the host starts the day'}.`); this.checkReady(); this.sendRoster(); } break;
       case 'nod': if (me) this.nod(me); break;
       case 'rune': if (me) this.rune(me, String(m.k)); break;
       case 'clap': if (me && this.checkin && this.checkin.clapAt && !this.checkin.claps.has(me.id)) { this.checkin.claps.set(me.id, Math.max(-2000, Math.min(2000, +m.off || 0))); this.say(me, '*CLAP*'); } break;
       case 'tb': if (me && this.checkin && this.checkin.tbUntil) this.checkin.tb.set(me.id, Math.max(0, Math.min(20, m.score | 0))); break;
-      case 'difficulty': if (this.phase === 'lobby' && DIFFICULTY[m.v]) { this.week.diff = m.v; this.saveWeek(); this.toast(`Difficulty: ${DIFFICULTY[m.v].label} (${DIFFICULTY[m.v].blurb})`); this.sendRoster(); } break;
+      case 'difficulty': if (this.phase === 'lobby' && cid === this.hostCid && DIFFICULTY[m.v]) { this.week.diff = m.v; this.saveWeek(); this.toast(`Difficulty: ${DIFFICULTY[m.v].label} (${DIFFICULTY[m.v].blurb})`); this.sendRoster(); } break;
       case 'in': if (me && me.ctrl === 'human') this.onInput(me, m); break;
       case 'power': if (me) { if (m.k === 'G') this.useSpecial(me, m.ax); else this.usePower(me, m.k, m.ax, m.ay); } break;
       case 'mg': if (me) this.onMg(me, m); break;
@@ -187,9 +192,18 @@ export class GameRoom extends DurableObject {
     if (m.cmd === 'stats') for (const e of this.ents.values()) if (e.kind === 'res') { this.stat(e, 'tasks', (Math.random() * 9) | 0); this.stat(e, 'evil', Math.random() * 8); this.stat(e, 'fishbowl', (Math.random() * 4) | 0); this.stat(e, 'dishes', (Math.random() * 6) | 0); this.stat(e, 'workSec', (Math.random() * 300) | 0); this.stat(e, 'spotted', (Math.random() * 5) | 0); }
   }
 
+  // everyone who picked a character is ready + auto-start on -> 4s countdown
+  checkReady() {
+    const players = [...this.clients.values()].filter((c) => c.eid);
+    const all = players.length > 0 && players.every((c) => c.ready);
+    if (this.phase === 'lobby' && this.autoRoll && all) { if (!this.rollAt) { this.rollAt = this.now + 4; this.toast('Everyone is ready. The day starts in 4...', 'good'); } }
+    else this.rollAt = 0;
+  }
+
   // ---------------------------------------------------------------- phases
   startDay() {
     this.reset();
+    this.rollAt = 0; for (const c of this.clients.values()) c.ready = false;
     this.phase = 'briefing'; this.day = 0;
     for (let i = 0; i < 5; i++) this.newTask();
     this.seatPods();
@@ -320,7 +334,8 @@ export class GameRoom extends DurableObject {
       if (this.week.day >= WEEK_DAYS && this.day >= DAY_SECONDS * FLAP_AT && !this.flap && !this.result) this.startFlap();
       if (this.day >= DAY_SECONDS && !this.result) this.endDay(false);
     }
-    if (this.phase === 'end' && this.now > this.phaseUntil) { this.reset(); this.ev({ k: 'phase', phase: 'lobby', layout: this.layout }); this.sendRoster(); }
+    if (this.phase === 'end' && this.now > this.phaseUntil) { this.reset(); this.ev({ k: 'phase', phase: 'lobby', layout: this.layout }); this.checkReady(); this.sendRoster(); }
+    if (this.phase === 'lobby' && this.rollAt && this.now > this.rollAt) this.startDay();
     // scheduled things
     for (let i = this.pending.length - 1; i >= 0; i--) if (this.now >= this.pending[i].at) { const p = this.pending.splice(i, 1)[0]; try { p.fn(); } catch (err) { console.log(err && err.stack); } }
     this.smokes = this.smokes.filter((s) => s.until > this.now);

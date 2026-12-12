@@ -55,24 +55,59 @@ export const sfx = {
   lose() { [392, 349, 311, 262].forEach((f, i) => tone(f, 0.35, 'triangle', 0.18, i * 0.3)); },
 };
 
-// lo-fi office loop (bass + chords), swaps to tense when told
+// office heist groove: kick/clap/hats, syncopated filtered bass, minor-9 stabs, a delayed pluck arp.
+// Sample-accurate (scheduled on the audio clock with a lookahead). Tension = faster, busier hats, an extra pulse.
 let tense = 0;
 export function setTension(v) { tense = v; }
+let mbus = null;
+function bus() {
+  if (mbus) return mbus;
+  const dl = ac.createDelay(1), fb = ac.createGain(), wet = ac.createGain(), lp = ac.createBiquadFilter();
+  dl.delayTime.value = 0.4; fb.gain.value = 0.32; wet.gain.value = 0.3; lp.type = 'lowpass'; lp.frequency.value = 2600;
+  dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(wet); wet.connect(musicGain);
+  mbus = { dry: musicGain, delay: dl }; return mbus;
+}
+function mv(freq, at, dur, type, vol, cutoff = 0, dest = musicGain, q = 1) {
+  const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(freq, at);
+  g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(vol, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  let n = o; if (cutoff) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(cutoff, at); f.frequency.exponentialRampToValueAtTime(Math.max(80, cutoff * 0.25), at + dur); f.Q.value = q; o.connect(f); n = f; }
+  n.connect(g); g.connect(dest); o.start(at); o.stop(at + dur + 0.05);
+}
+let hatBuf = null;
+function mnoise(at, dur, vol, hp, dest = musicGain) {
+  if (!hatBuf) { const n = ac.sampleRate; hatBuf = ac.createBuffer(1, n, n); const d = hatBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
+  const s = ac.createBufferSource(); s.buffer = hatBuf; const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+  const g = ac.createGain(); g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  s.connect(f); f.connect(g); g.connect(dest); s.start(at, Math.random() * 0.5); s.stop(at + dur + 0.02);
+}
+function kick(at, vol) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(140, at); o.frequency.exponentialRampToValueAtTime(42, at + 0.14); g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.28); o.connect(g); g.connect(musicGain); o.start(at); o.stop(at + 0.3); }
+const MIDI = (m) => 440 * Math.pow(2, (m - 69) / 12);
+// Am9 | Fmaj7#11 | Dm9 | E7sus4 -> E7
+const CHORDS = [[57, 60, 64, 67, 71], [53, 57, 60, 64, 71], [50, 57, 60, 64, 65], [52, 57, 59, 62, 64]];
+const BASS = [[45, 0, 0, 45, 0, 0, 57, 0, 45, 0, 55, 0, 0, 57, 0, 52], [41, 0, 0, 41, 0, 0, 53, 0, 41, 0, 48, 0, 0, 53, 0, 52],
+              [38, 0, 0, 38, 0, 0, 50, 0, 38, 0, 45, 0, 0, 50, 0, 48], [40, 0, 0, 40, 0, 0, 52, 0, 40, 0, 47, 0, 50, 0, 52, 44]];
+const ARP = [0, 2, 1, 3, 4, 3, 1, 2];
 function startMusic() {
-  const prog = [[220, 277, 330], [196, 247, 294], [175, 220, 262], [196, 247, 311]];
-  let i = 0;
-  const beat = () => {
+  const B = bus(); let step = 0, next = ac.currentTime + 0.1;
+  const sched = () => {
     if (!ac) return;
-    const ch = prog[Math.floor(i / 4) % 4];
-    if (musicOn) {
-      if (i % 2 === 0) tone(ch[0] / 2, 0.3, 'triangle', 0.5, 0, 1, musicGain);
-      if (i % 4 === 1) ch.forEach((f) => tone(f, 0.5, 'sine', 0.12, 0, 1, musicGain));
-      if (tense > 0.3 && i % 2 === 1) tone(ch[2] * 2, 0.08, 'square', 0.08 * tense, 0, 1, musicGain);
+    while (next < ac.currentTime + 0.2) {
+      const bpm = tense > 0.5 ? 126 : 108, s16 = 60 / bpm / 4;
+      if (musicOn) {
+        const bar = Math.floor(step / 16) % 4, i = step % 16, ch = CHORDS[bar];
+        if (i % 8 === 0 || (i === 14 && bar === 3)) kick(next, 0.95);
+        if (i === 4 || i === 12) { mnoise(next, 0.12, 0.4, 1400); mnoise(next + 0.012, 0.08, 0.25, 2500); }
+        if (i % 2 === 0 || tense > 0.4) mnoise(next, i % 4 === 2 ? 0.09 : 0.035, (i % 4 === 2 ? 0.12 : 0.08) * (0.8 + Math.random() * 0.3), 7000);
+        const bn = BASS[bar][i]; if (bn) mv(MIDI(bn), next, s16 * 1.8, 'sawtooth', 0.4, 900, musicGain, 6);
+        if (i === 2 || i === 10 || (i === 7 && bar % 2)) ch.slice(1).forEach((m) => mv(MIDI(m), next, s16 * 1.4, 'triangle', 0.085, 3000));
+        if (i % 2 === 1) { const m = ch[ARP[(i >> 1) % 8]] + 12 + (bar === 3 && i > 8 ? 12 : 0); mv(MIDI(m), next, s16 * 1.2, 'square', 0.05, 4200, B.delay); mv(MIDI(m), next, s16 * 1.2, 'square', 0.055, 4200); }
+        if (tense > 0.3 && i % 2 === 0) mv(MIDI(ch[0] + 24), next, s16 * 0.6, 'square', 0.05 * tense, 2500);
+      }
+      step++; next += 60 / (tense > 0.5 ? 126 : 108) / 4;
     }
-    i++;
-    musicTimer = setTimeout(beat, tense > 0.5 ? 240 : 320);
+    musicTimer = setTimeout(sched, 50);
   };
-  beat();
+  sched();
 }
 
 const lastSpoken = new Map();

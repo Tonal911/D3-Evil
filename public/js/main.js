@@ -54,8 +54,8 @@ function onMsg(m) {
   switch (m.t) {
     case 'welcome': S.cid = m.cid; voice.myCid = m.cid; setLayout(m.layout); break;
     case 'roster': {
-      S.roster = m.players; S.phase = m.phase; if (m.week) S.week = m.week;
-      const mine = m.players.find((p) => p.cid === S.cid); S.myEid = mine ? mine.eid : null;
+      S.roster = m.players; S.phase = m.phase; if (m.week) S.week = m.week; S.host = m.host; S.autoRoll = m.autoRoll;
+      const mine = m.players.find((p) => p.cid === S.cid); S.myEid = mine ? mine.eid : null; if (S.myEid && !localStorage.getItem('d3tut')) showTutorial();
       if (!S.myEid) local.active = false;
       renderLobby(); $('#online').textContent = `${m.players.length} online`;
       voice.syncPeers(m.players.filter((p) => p.eid).map((p) => p.cid));
@@ -124,9 +124,9 @@ function onEvent(ev) {
       }
       else $('#endscreen').classList.add('hidden');
       if (ev.phase === 'lobby') { S.tasks = []; S.reveal.clear(); }
-      if (ev.phase === 'finale') { sfx.alert(); shake(10); S.godReveal = performance.now() + 4000; }
+      if (ev.phase === 'finale') { sfx.alert(); shake(10); S.godReveal = performance.now() + 4000; eventCard('finale', 'GOD MODE', 'The meter is full. Everyone to Rocky Bro\'s cage: all free players hit the same rune together.', 'E at the cage'); }
       break;
-    case 'workshop': if (ev.on) sfx.workshop(); break;
+    case 'workshop': if (ev.on) { sfx.workshop(); eventCard('workshop', 'MANDATORY WORKSHOP', `"${escapeHtml(ev.topic || '')}"<br>Type evil while La Baddie faces the board. When she turns around, MASH KEYS: look busy.`, 'everyone attends'); } break;
     case 'special': {
       const n = CHARS[ev.cid] ? CHARS[ev.cid].name : ''; toast(`${n}: ${ev.name}!`, 'big'); sfx.alert(); shake(6);
       if (ev.cid === 'jackie') { S.fx.push({ fx: 'bleastboom', id: ev.id, t0: performance.now(), dur: 650 }); sfx.boom(); shake(12); }
@@ -134,12 +134,18 @@ function onEvent(ev) {
       break;
     }
     case 'bolo': sfx.boom(); shake(14); break;
-    case 'stress': sfx.alert(); break;
-    case 'checkin': if (ev.on) { S.pods = ev.pods; sfx.workshop(); } break;
-    case 'clapcue': { const at = performance.now() + ev.in; clapCue = at; S.clapShow = { at, round: ev.round }; setTimeout(() => { if (clapCue === at) setTimeout(() => { if (clapCue === at) clapCue = null; }, 1500); }, ev.in); break; }
+    case 'stress': sfx.alert(); if (ev.level >= 3) eventCard('stress' + ev.level, STRESS_LEVELS[ev.level].name, ev.level >= 4 ? 'Facilitators are sprinting on coffee. Lay low.' : 'Facilitators see further and move faster.'); break;
+    case 'checkin': if (ev.on) {
+      S.pods = ev.pods; sfx.workshop();
+      const myPod = me ? (ev.pods || []).find((p) => p.includes(me.cid)) || [] : [];
+      const podTxt = myPod.map((c) => escapeHtml(CHARS[c].name)).join(' · ');
+      if (ev.monday) eventCard('monday', 'MONDAY TEAM BUILDING', `Your pod: ${podTxt}<br>Sync clap with your pod, then build a spaghetti tower. Low engagement raises office stress.`, 'SPACE = clap');
+      else eventCard('checkin', 'MORNING CHECK-IN', `Your pod: ${podTxt}<br>Sit tight and look engaged. It ends when the facilitator leaves.`);
+    } break;
+    case 'clapcue': { const at = performance.now() + ev.in; clapCue = at; S.clapShow = { at, round: ev.round }; setTimeout(() => flashCard('CLAP! (SPACE)'), ev.in - 120); setTimeout(() => { if (clapCue === at) setTimeout(() => { if (clapCue === at) clapCue = null; }, 1500); }, ev.in); break; }
     case 'tbgame': if (ev.game) startMg(ev.game, { kind: 'tb' }, null, { report: (score) => send({ t: 'tb', score }) }); else closeMinigame('server'); break;
-    case 'nod': sfx.alert(); toast('"...right?" NOD! (SPACE)', 'big'); break;
-    case 'onboard': if (ev.on) sfx.workshop(); break;
+    case 'nod': sfx.alert(); flashCard('"...RIGHT?"<br>NOD! (SPACE)'); break;
+    case 'onboard': if (ev.on) { sfx.workshop(); eventCard('onboard', 'MONDAY ONBOARDING', `Last week failed, so ${escapeHtml(CHARS[ev.cid] ? CHARS[ev.cid].name : 'a client')} owns your morning (9am-1pm).<br>Nod when they ask "right?"`, 'SPACE = nod'); } break;
     case 'flap': if (ev.on) showFlap(ev.data); else $('#flap').classList.add('hidden'); break;
     case 'wswarn': break;
   }
@@ -241,18 +247,53 @@ function renderLobby() {
     const c = CHARS[cid]; const by = claims.get(cid);
     const d = document.createElement('div');
     d.className = 'card' + (by ? (by.cid === S.cid ? ' mine' : ' taken') : '');
-    d.innerHTML = `<img src="/assets/portraits/${cid}.png" alt=""><div class="n">${c.name}</div><div class="b">${c.blurb}</div>${by ? `<div class="who">${escapeHtml(by.name)}</div>` : ''}`;
+    d.innerHTML = `<canvas width="96" height="96" data-cid="${cid}"></canvas><div class="chg"><i></i></div><div class="n">${c.name}</div><div class="b">${c.blurb}</div>${by ? `<div class="who">${escapeHtml(by.name)}</div>` : ''}`;
+    d.onmouseenter = () => { cardHover = { cid, t0: performance.now() }; }; d.onmouseleave = () => { if (cardHover && cardHover.cid === cid) cardHover = null; };
     d.onclick = () => { if (by && by.cid !== S.cid) return; initAudio(); saveName(); send({ t: 'pick', char: cid }); };
     grid.appendChild(d);
   }
   const st = $('#startbtn');
-  st.disabled = S.phase !== 'lobby';
+  const isHost = S.host === S.cid; const hostP = S.roster.find((p) => p.cid === S.host);
+  st.disabled = S.phase !== 'lobby' || !isHost;
   const wk = S.week || { day: 1, meter: 0, log: [] };
-  st.textContent = `START ${DAY_LONG[wk.day - 1].toUpperCase()}`;
+  st.textContent = isHost ? `START ${DAY_LONG[wk.day - 1].toUpperCase()}` : `HOST STARTS THE DAY`;
+  $('#resetweek').style.display = isHost ? '' : 'none';
+  renderLobbyBar(isHost, hostP, wk);
   $('#diff').innerHTML = 'DIFFICULTY: ' + Object.entries(DIFFICULTY).map(([k, d]) => `<button class="db${(wk.diff || 'medium') === k ? ' on' : ''}" data-k="${k}" title="${d.blurb}">${d.label}</button>`).join(' ') + ` <span>${(DIFFICULTY[wk.diff || 'medium']).blurb}</span>`;
-  for (const b of document.querySelectorAll('#diff .db')) b.onclick = () => send({ t: 'difficulty', v: b.dataset.k });
+  for (const b of document.querySelectorAll('#diff .db')) { b.disabled = !isHost; b.onclick = () => send({ t: 'difficulty', v: b.dataset.k }); }
   $('#weekinfo').innerHTML = `<b>WEEK ${wk.num || 1}${wk.level ? ` <span class="esc">ESCALATION ${'!'.repeat(wk.level)}</span>` : ''}:</b> ${DAY_NAMES.map((d, i) => `<span class="${i + 1 < wk.day ? 'past' : i + 1 === wk.day ? 'now' : ''}">${d}</span>`).join(' ')} &nbsp; <b>EVIL METER:</b> ${wk.meter}% ${wk.log.length ? '&nbsp; <i>' + wk.log.map((l) => `${DAY_NAMES[l.day - 1]} +${l.gained}%`).join(' · ') + '</i>' : ''}${wk.onboarding ? '<br><i>Last week failed: the meter got cut in half, and Monday morning belongs to a client.</i>' : ''}${wk.level ? `<br><i>Facilitators are ${wk.level === 1 ? 'more intense' : wk.level === 2 ? 'MUCH more intense' : 'UNHINGED'}: faster, sharper eyes, and your cooldowns are longer.</i>` : ''}`;
-  $('#lobbyhint').textContent = S.phase === 'lobby' ? 'Pick a character. Anyone can start the day. Unpicked characters are played by AI.' : `A workday is in progress (${S.phase}). Pick a free character to jump in (you take over from the AI).`;
+  $('#lobbyhint').textContent = S.phase === 'lobby' ? `Pick a character. ${isHost ? 'You are the HOST: you start the day.' : `${hostP ? escapeHtml(hostP.name) : 'The host'} starts the day.`} Unpicked characters are played by AI.` : `A workday is in progress (${S.phase}). Pick a free character to jump in (you take over from the AI).`;
+}
+// lobby cards: the real sprite. Hover = walk loop; hover 5s = the charge fills and they transform.
+let cardHover = null; const cardImg = {};
+function cardSheet(key, src) { if (!cardImg[key]) { const im = new Image(); im.src = src; cardImg[key] = im; } return cardImg[key].complete && cardImg[key].naturalWidth ? cardImg[key] : null; }
+function animCards(t) {
+  if (!$('#lobby').classList.contains('hidden')) for (const cv2 of document.querySelectorAll('#chargrid canvas')) {
+    const cid = cv2.dataset.cid, g = cv2.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 96, 96);
+    const n = cardSheet('n_' + cid, `/assets/chars16/${cid}.png`), p = cardSheet('p_' + cid, `/assets/chars16/${cid}_power.png`);
+    const hov = cardHover && cardHover.cid === cid ? (t - cardHover.t0) / 1000 : -1;
+    const bar = cv2.parentElement.querySelector('.chg i'); if (bar) bar.style.width = (hov < 0 ? 0 : Math.min(100, hov / 5 * 100)) + '%';
+    if (hov >= 5 && p) { g.drawImage(p, (Math.floor(t / 140) % 4) * 40, 0, 40, 40, 8, 14, 80, 80); continue; }
+    if (!n) continue;
+    const col = hov >= 0 ? 1 + (Math.floor(t / 150) % 4) : 0;
+    g.drawImage(n, col * 16, 0, 16, 32, 24, 0, 48, 96);
+  }
+  requestAnimationFrame(animCards);
+}
+requestAnimationFrame(animCards);
+function renderLobbyBar(isHost, hostP, wk) {
+  const bar = $('#lobbybar');
+  const show = !!S.myEid && (S.phase === 'lobby' || S.phase === 'end');
+  bar.classList.toggle('hidden', !show); if (!show) return;
+  const players = S.roster.filter((p) => p.char); const rdy = players.filter((p) => p.ready).length;
+  const mine = S.roster.find((p) => p.cid === S.cid); const iamReady = !!(mine && mine.ready);
+  const next = DAY_LONG[wk.day - 1].toUpperCase();
+  bar.innerHTML = `<button id="lbready" class="${iamReady ? 'on' : ''}">${iamReady ? 'READY ✓' : S.phase === 'end' ? 'READY FOR TOMORROW' : 'READY'}</button>`
+    + `<span class="rd">${rdy}/${players.length} ready</span>`
+    + (isHost ? `<button id="lbstart" class="go" ${S.phase !== 'lobby' ? 'disabled' : ''}>START ${next}</button><button id="lbauto" class="${S.autoRoll ? 'on' : ''}" title="Start automatically when everyone is ready">AUTO-START ${S.autoRoll ? 'ON' : 'OFF'}</button>`
+      : `<span class="who">host: ${hostP ? escapeHtml(hostP.name) : '?'}${S.autoRoll ? ' · starts when everyone is ready' : ''}</span>`);
+  $('#lbready').onclick = () => { initAudio(); send({ t: 'ready', v: !iamReady }); };
+  if (isHost) { $('#lbstart').onclick = () => { initAudio(); send({ t: 'start' }); }; $('#lbauto').onclick = () => send({ t: 'autoroll', v: !S.autoRoll }); }
 }
 function saveName() { const n = $('#name').value.trim() || 'evil resident'; S.name = n; localStorage.setItem('d3name', n); send({ t: 'hello', name: n }); }
 $('#name').value = S.name;
@@ -302,7 +343,7 @@ function syncWorkshopNotes() {
   const want = !!S.ws && me && !(me.fl & 8);
   if (want && !notesOpen) {
     notesOpen = true;
-    startMg('notes', { kind: 'notes' }, null, { facing: () => !!(S.ws && S.ws.facing), warn: () => !!(S.ws && S.ws.warn), tick: () => send({ t: 'mg', ev: 'tick' }), noteDone: () => send({ t: 'mg', ev: 'note' }) });
+    startMg('notes', { kind: 'notes' }, null, { cid: me.cid, facing: () => !!(S.ws && S.ws.facing), warn: () => !!(S.ws && S.ws.warn), tick: () => send({ t: 'mg', ev: 'tick' }), noteDone: () => send({ t: 'mg', ev: 'note' }) });
   } else if (!want && notesOpen) { notesOpen = false; closeMinigame('server'); }
 }
 
@@ -349,11 +390,54 @@ function onHR(m) {
 }
 
 // ------------------------------------------------------------------ toasts
+const toastMap = new Map();   // text -> {el, n, timer}
 function toast(text, kind = 'info') {
-  const d = document.createElement('div'); d.className = 'toast ' + kind; d.textContent = text;
-  const box = $('#toasts'); box.prepend(d);
-  while (box.children.length > 6) box.lastChild.remove();
-  setTimeout(() => d.remove(), kind === 'big' ? 9000 : 6000);
+  const box = $('#toasts'); const life = kind === 'big' ? 8000 : 5000;
+  let o = toastMap.get(text);
+  if (o && o.el.isConnected) { o.n++; o.el.querySelector('.x').textContent = 'x' + o.n; clearTimeout(o.timer); box.prepend(o.el); }
+  else {
+    const d = document.createElement('div'); d.className = 'toast ' + kind; d.textContent = text;
+    const x = document.createElement('span'); x.className = 'x'; d.appendChild(x);
+    o = { el: d, n: 1 }; toastMap.set(text, o); box.prepend(d);
+    while (box.children.length > 3) box.lastChild.remove();
+  }
+  o.timer = setTimeout(() => { o.el.remove(); toastMap.delete(text); }, life);
+}
+
+// ------------------------------------------------------------------ first-time tutorial
+const TUT = [
+  ['YOU ARE SECRETLY EVIL', 'Everyone here works at the residency. Your team secretly wants to free Rocky Bro. Fill the <b>EVIL METER</b> before Friday 5pm. It carries over day to day.'],
+  ['DO EVIL TASKS', 'Walk to a machine with a glowing <b>yellow outline</b> and press <kbd>E</kbd>. Each one is a quick minigame for one of the clients.'],
+  ['DON\'T GET SEEN', 'Facilitators have flashlight eyes. While a minigame is open you glow. Press <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>Esc</kbd> to bail and look busy. Your progress is saved. Get caught: a one-on-one in the Fishbowl.'],
+  ['YOUR TOOLS', '<kbd>G</kbd> charged special (fills as you do evil) · <kbd>F</kbd> power · <kbd>Q</kbd> whisper "no sweatpants please" · <kbd>V</kbd> mic (people near you hear you) · hover anyone to see who they are · <kbd>H</kbd> help'],
+];
+function showTutorial() {
+  if ($('#tut')) return;
+  let i = 0; const d = document.createElement('div'); d.id = 'tut'; document.body.appendChild(d);
+  const draw = () => { d.innerHTML = `<div class="panel"><div class="st">${i + 1}/${TUT.length}</div><div class="t">${TUT[i][0]}</div><div class="b">${TUT[i][1]}</div><button>${i < TUT.length - 1 ? 'NEXT (SPACE)' : 'GOT IT. LET\'S BE EVIL.'}</button></div>`; d.querySelector('button').onclick = next; };
+  const next = () => { i++; if (i >= TUT.length) { d.remove(); localStorage.setItem('d3tut', '1'); window.removeEventListener('keydown', kd, true); } else draw(); };
+  const kd = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); next(); } };
+  window.addEventListener('keydown', kd, true); draw();
+}
+
+// ------------------------------------------------------------------ event cards
+// Big centre card when something happens. The first time ever (per browser) it's bigger and stays longer;
+// after that it's quick. While the event lasts, a one-line note sits under the top bar.
+const seen = new Set(JSON.parse(localStorage.getItem('d3seen') || '[]'));
+let cardTimer = 0, cardFade = 0;
+function eventCard(key, title, body = '', hint = '') {
+  const first = key && !seen.has(key);
+  if (first) { seen.add(key); localStorage.setItem('d3seen', JSON.stringify([...seen])); }
+  const c = $('#evcard');
+  c.className = first ? 'first' : '';
+  c.innerHTML = `<div class="t">${title}</div>${body ? `<div class="b">${body}</div>` : ''}${hint ? `<div class="k">${hint}</div>` : ''}`;
+  clearTimeout(cardTimer); clearTimeout(cardFade);
+  cardTimer = setTimeout(() => { c.classList.add('fade'); cardFade = setTimeout(() => c.classList.add('hidden'), 650); }, first ? 5500 : 3000);
+}
+function flashCard(title) {
+  const c = $('#evcard'); c.className = 'flash'; c.innerHTML = `<div class="t">${title}</div>`;
+  clearTimeout(cardTimer); clearTimeout(cardFade);
+  cardTimer = setTimeout(() => { c.classList.add('fade'); cardFade = setTimeout(() => c.classList.add('hidden'), 650); }, 1100);
 }
 
 // ------------------------------------------------------------------ simulation (local player)
@@ -497,6 +581,42 @@ function drawChar(e, t) {
   if (fl & 512 && e.id !== S.myEid) { const p = S.roster.find((r) => r.eid === e.id); if (p) drawText(p.name, sx, sy - 56 * Z, '#9fe8e0', 6); }
 }
 
+// coffee-pot girl's wired earbuds leak music: little coloured pixel notes drifting up
+const NOTE_COLS = ['#ff5a5a', '#ffb84a', '#ffe14a', '#7cf26b', '#4ae0ff', '#6b7bff', '#d06bff', '#ff6bc8'];
+function drawNotes(e, t) {
+  const SC = Math.max(2, Math.round(Z * 1.5)); const [px, py] = W2S(e.x, e.y); const u = SC;
+  for (let k = 0; k < 3; k++) {
+    const ph = (t / 1600 + k / 3) % 1, n = Math.floor(t / 1600 + k / 3);
+    const x = px + 5 * SC + Math.sin(ph * 6 + n) * 3 * SC + (n % 3) * SC, y = py - 30 * SC - ph * 16 * SC;
+    ctx.globalAlpha = Math.min(1, (1 - ph) * 1.6); ctx.fillStyle = '#1c1828';
+    ctx.fillRect(x - u, y + 3 * u, 4 * u, 3 * u); ctx.fillRect(x + 2 * u, y - 2 * u, 2 * u, 7 * u);
+    ctx.fillStyle = NOTE_COLS[(n * 3 + k) % NOTE_COLS.length];
+    ctx.fillRect(x - u + 1, y + 3 * u + 1, 4 * u - 2, 3 * u - 2); ctx.fillRect(x + 2 * u + 1, y - 2 * u + 1, u, 6 * u); ctx.fillRect(x + 3 * u, y - 2 * u + 1, 2 * u, u);
+  }
+  ctx.globalAlpha = 1;
+}
+// hover a character: name + what they are, colour-coded (green = evil resident, red = facilitator, gold = client, grey = everyone else)
+function drawHover() {
+  if (minigameOpen() || !S.myEid) return;
+  const SC = Math.max(2, Math.round(Z * 1.5));
+  let best = null, bd = 1e9;
+  for (const e of S.ents.values()) {
+    if (e.x === undefined || (e.id !== S.myEid && !visible(e.x, e.y))) continue;
+    const [px, py] = W2S(e.x, e.y);
+    if (Math.abs(mouse.x - px) < 8 * SC && mouse.y < py + 2 * SC && mouse.y > py - 30 * SC) { const d = Math.abs(mouse.x - px) + Math.abs(mouse.y - (py - 14 * SC)); if (d < bd) { bd = d; best = e; } }
+  }
+  if (!best) return;
+  const c = CHARS[best.cid] || {}; const pl = S.roster.find((p) => p.eid === best.id);
+  const [kind, col] = best.id === S.myEid ? ['YOU', '#7cf29b'] : c.role === 'resident' ? [pl ? 'RESIDENT · ' + pl.name : 'RESIDENT (AI)', '#7cf29b'] : c.role === 'facilitator' ? ['FACILITATOR · avoid their eyes', '#ff6b6b'] : c.client ? ['CLIENT', '#ffd84a'] : ['COWORKER', '#c9c3d8'];
+  const sz = Math.max(14, Z * 5); ctx.save();
+  ctx.font = `${sz * 0.6}px 'Press Start 2P', monospace`;
+  const name = c.name || best.cid; const w = Math.max(ctx.measureText(name).width, ctx.measureText(kind).width) + 18;
+  let x = mouse.x + 18, y = mouse.y + 18; if (x + w > cv.width) x = mouse.x - w - 10; if (y + sz * 2.2 > cv.height) y = mouse.y - sz * 2.4;
+  ctx.fillStyle = 'rgba(28,24,40,.94)'; ctx.fillRect(x, y, w, sz * 2.1); ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, sz * 2.1);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = col; ctx.fillText(name, x + 9, y + sz * 0.62);
+  ctx.font = `${sz * 0.42}px 'Press Start 2P', monospace`; ctx.fillStyle = '#f4ecd8'; ctx.fillText(kind, x + 9, y + sz * 1.45);
+  ctx.restore();
+}
 function drawText(s, x, y, color = '#fff', size = 8, align = 'center') {
   ctx.font = `${size * Z * 0.5}px 'Press Start 2P', monospace`; ctx.textAlign = align; ctx.textBaseline = 'middle';
   ctx.lineWidth = Math.max(2, Z * 1.2); ctx.strokeStyle = '#1c1828'; ctx.strokeText(s, x, y); ctx.fillStyle = color; ctx.fillText(s, x, y);
@@ -581,13 +701,14 @@ function frame(t) {
   const list = [...S.ents.values()].filter((e) => e.x !== undefined && (e.id === S.myEid || visible(e.x, e.y)));
   list.sort((a, b) => a.y - b.y);
   for (const e of list) drawChar(e, t);
+  for (const e of list) if (e.cid === 'coffeegirl') drawNotes(e, t);
   drawCaterpillar(t);
   drawProjectiles(t);
   drawFx(t);
   // fog of war
   if (fogOn()) {
     fog.width = cv.width; fog.height = cv.height;
-    fctx.fillStyle = 'rgba(10,8,20,.93)'; fctx.fillRect(0, 0, fog.width, fog.height);
+    fctx.fillStyle = 'rgba(30,18,10,.84)'; fctx.fillRect(0, 0, fog.width, fog.height);
     fctx.globalCompositeOperation = 'destination-out';
     const R = lightRadius(); const poly = visPoly(local.x, local.y - 0.2, R);
     const [cx, cy] = W2S(local.x, local.y - 0.2);
@@ -629,6 +750,7 @@ function frame(t) {
   if (minigameOpen() && me) { let near = false; for (const e of S.ents.values()) if (CHARS[e.cid]?.role === 'facilitator' && !(e.fl & 32) && Math.hypot(e.x - local.x, e.y - local.y) < 6 && los(e.x, e.y, local.x, local.y)) near = true; setDanger(near && !S.ws); }
   drawBolo(t);
   drawScreenFx(t);
+  drawHover();
   // proximity voice volumes + tension
   if (me && local.active) {
     const vol = {};
@@ -875,23 +997,15 @@ function drawHUD(t) {
     if (!(S.me && S.me.jail) && !$('#hr').classList.contains('hidden') && !S.hr) $('#hr').classList.add('hidden');
     if (S.hr && S.me && !S.me.jail) { $('#hr').classList.add('hidden'); S.hr = null; }
     if (S.hr && S.me && S.me.jail) $('#hrtimer').textContent = S.me.jail.left > 0 ? `${S.me.jail.left}s left` : (S.me.jail.room === 'fishbowl' ? 'waiting for Suster-Chan...' : 'done');
-    // workshop banner
-    const wb = $('#workshop');
-    if (S.ws) {
-      wb.classList.remove('hidden');
-      const st = S.ws.facing ? ['danger', 'SHE IS LOOKING. HANDS OFF E.'] : S.ws.warn ? ['warn', '...she is about to turn around'] : ['safe', 'She is facing the screen. HOLD E (evil under the table)'];
-      wb.innerHTML = `<div class="t">MANDATORY WORKSHOP: ${escapeHtml(S.ws.topic)}</div><div>${S.ws.left}s left. Do evil under the table. Don't get caught.</div><div class="eye ${st[0]}">${st[1]}</div>`;
-    } else if (S.ci) {
-      wb.classList.remove('hidden');
-      const myPod = (S.pods || []).find((p) => p.includes(me.cid)) || [];
-      const podTxt = myPod.map((c) => { const pl = S.roster.find((r) => r.char === c); return `${escapeHtml(CHARS[c].name)}${pl ? ' (' + escapeHtml(pl.name) + ')' : ''}`; }).join(' · ');
-      const now = performance.now(); let act = '';
-      if (S.clapShow && now < S.clapShow.at + 1200) { const left = Math.ceil((S.clapShow.at - now) / 1000); act = left > 0 ? `<div class="eye warn">SYNC CLAP ${S.clapShow.round}/3: ${left}...</div>` : `<div class="eye danger">CLAP NOW! (SPACE)</div>`; }
-      wb.innerHTML = `<div class="t">${S.ci.monday ? 'MONDAY TEAM BUILDING (9-10am)' : 'MORNING CHECK-IN'}</div><div>Your pod this week: ${podTxt}</div>${act || `<div class="eye safe">${S.ci.monday ? 'Commit to it. Low engagement raises office stress.' : 'Look engaged. It ends when the facilitator leaves.'}</div>`}`;
-    } else if (S.ob) {
-      wb.classList.remove('hidden');
-      wb.innerHTML = `<div class="t">MONDAY ONBOARDING: ${escapeHtml(CHARS[S.ob.cid].name)}</div><div>The whole morning (9am-1pm) is theirs. Listen. Suffer.</div><div class="eye ${S.ob.nod ? 'danger' : 'safe'}">${S.ob.nod ? '"...RIGHT?" PRESS SPACE TO NOD' : 'nod along when they ask "right?"'}</div>`;
-    } else wb.classList.add('hidden');
+    // one-line event note under the top bar
+    let note = '';
+    if (S.ws) note = `WORKSHOP · ${S.ws.left}s · ` + (S.ws.facing ? '<span class="danger">SHE IS LOOKING: MASH KEYS</span>' : S.ws.warn ? '<span class="warn">she is about to turn...</span>' : '<span class="safe">type evil</span>');
+    else if (S.ci) {
+      const now = performance.now();
+      if (S.clapShow && now < S.clapShow.at + 1200) { const left = Math.ceil((S.clapShow.at - now) / 1000); note = left > 0 ? `<span class="warn">SYNC CLAP ${S.clapShow.round}/3 IN ${left}...</span>` : '<span class="danger">CLAP NOW! (SPACE)</span>'; }
+      else note = S.ci.monday ? 'TEAM BUILDING · stay engaged' : 'MORNING CHECK-IN';
+    } else if (S.ob) note = `ONBOARDING: ${escapeHtml(CHARS[S.ob.cid].name)} · ` + (S.ob.nod ? '<span class="danger">NOD! (SPACE)</span>' : 'nod when asked "right?"');
+    const en = $('#evnote'); if (en.innerHTML !== note) en.innerHTML = note; en.classList.toggle('hidden', !note);
     drawMinimap();
   }
 }

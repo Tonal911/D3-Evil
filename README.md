@@ -8,29 +8,34 @@ Characters nobody picked are played by AI. You pretend to work, secretly do evil
 
 ## How to play
 
-- **Pick a character** in the lobby (each can only be taken by one person). Anyone hits **START THE WORKDAY**.
-- **Briefing** in the bottom-left room. The clients are there. Then 9:00am: look busy.
-- **Evil tasks** (left panel, yellow `!` in the world and on the minimap): stand at the spot and **hold E**.
-  While you hold E you're in *evil mode*: you glow and anyone looking at you can see it. Let go and you look busy.
+- **Pick a character** in the lobby (each can only be taken by one person). The first person in the room is the **host**:
+  only the host starts the day, picks the difficulty or wipes the week. Everyone can press **READY**; with the host's
+  **AUTO-START** on, the day starts as soon as everyone who picked a character is ready.
+- **The week**: Monday to Friday, 8 real minutes per day. The evil meter carries over (and is saved). Friday 4pm is FLAP.
+  A failed week cuts the meter in half and Monday morning belongs to a client's onboarding.
+- **Morning check-in** with your pod of 4 in the bottom-left room (Mondays: an hour of team building: sync clap + spaghetti tower). Then: look busy.
+- **Evil tasks** (left panel, yellow `!` in the world and on the minimap): stand at the spot and press **E** to open
+  that client's minigame. While it's open you glow and anyone looking can see it. `WASD`/`Esc` bails out and you look busy;
+  your progress is saved unless a facilitator walks past that machine. Evil charges your **special** (`G`).
 - **Facilitators** (God, White Girl Jesus, La Baddie) walk around with flashlight-eyes (the cone). If they see evil:
   `!`, they freak out and run at you. Escape by breaking line of sight for ~3s, or get to a chair and sit still
   (but if they *just* saw you, it won't fool them for 2.5s).
 - **Tagged** = one-on-one in **THE FISHBOWL** (glass room) with White Girl Jesus. Answer her HR questions with the
-  most HR answer to shorten it; wrong answers earn *applause*. Only **Suster-Chan** can free you (walks over and whispers).
+  most HR answer to shorten it; wrong answers earn *applause* and add time. It ends on its own (right answers make it short).
 - **Whisper `Q`**: "no sweatpants please". If a coworker whispers it back, they're secretly evil and will cover for
   you the next time you're chased (banana peel, they "bump" the facilitator's papers, or trap them in a 40-slide pitch deck).
   If they don't... they might snitch.
 - **Dishes** are infinite (+tiny evil each). The pile grows. A big pile brings facilitators to the kitchen.
 - **Seed Guy** drains the meter while he's at his "stations". Sabotage his grow tray to stop him.
   At 50% he releases the **caterpillar-dog**: dumb, bumps you, barks for a facilitator.
-- **Mandatory workshops** pull everyone to the briefing room mid-task. Red light / green light: hold E only while
-  La Baddie faces the screen. Get caught = Fishbowl after.
+- **Mandatory workshops** pull everyone to the briefing room mid-task. A laptop scene: type evil mantras while La Baddie
+  scribbles on the whiteboard; when she turns around, mash keys to fill your notes with corporate filler. Get caught = Fishbowl after.
 - **Random one-on-ones**: "got a sec?" and you're in the quiet room for a quick check-in.
-- **Evil meter full = finale**: hold E on the 3 glowing circles by Rocky Bro's cage. God goes GOD MODE
+- **Evil meter full = finale**: all free players meet at Rocky Bro's cage and hit the same rune together. God goes GOD MODE
   (red circle = lightning incoming, move!). The caterpillar-dog is now a boss. Free the rock.
 
 ### Keys
-`WASD`/arrows move · `E` (hold) evil · `F`/`G` powers (mouse aims) · `Q` whisper · `Enter` proximity text chat ·
+`WASD`/arrows move · `E` evil minigame · `G` charged special · `F`/`G` powers (mouse aims) · `Q` whisper · `Enter` proximity text chat ·
 `V` mic (proximity voice) · `M` music · `N` text-to-speech voices · `H` help
 
 ### Residents & powers
