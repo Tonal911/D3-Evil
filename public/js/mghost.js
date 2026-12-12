@@ -10,7 +10,7 @@ function drawFace(cv, client) {
   const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, cv.width, cv.height);
   const id = CLIENT_SPRITE[client];
   const src = id ? `/assets/chars16/${id}.png` : '/assets/rocky.png';
-  const paint = (im) => { g.clearRect(0, 0, cv.width, cv.height); if (id) g.drawImage(im, 0, 9, 16, 22, 0, 0, 16, 22); else g.drawImage(im, 0, 0, im.width, im.height, 0, 0, 16, 22); };
+  const paint = (im) => { g.clearRect(0, 0, cv.width, cv.height); if (id) g.drawImage(im, 0, 8, 16, 19, 2, 2, 16, 19); else g.drawImage(im, 0, 0, im.width, im.height, 1, 1, 19, 19); };   // head-and-shoulders bust in a portrait box
   if (spriteCache[src]) return paint(spriteCache[src]);
   const im = new Image(); im.onload = () => { spriteCache[src] = im; paint(im); }; im.src = src;
 }
