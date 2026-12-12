@@ -351,7 +351,7 @@ function nearHide() { return HIDES.find((h) => Math.hypot(h.ax - local.x, h.ay -
 function startMg(id, open, saved, ext = {}) {
   keys.clear(); initAudio(); if (open.kind !== 'tb' && open.kind !== 'team') send({ t: 'mg', ev: 'open', ...open }); mgKind = open;
   mountMinigame(id, {
-    saved, ext: { ritual: open.i || 0, ...ext },
+    saved, ext: { ritual: open.i || 0, cid: (S.ents.get(S.myEid) || {}).cid, ...ext },
     noBail: open.kind === 'notes' || open.kind === 'tb',
     noIntro: open.kind === 'notes' || open.kind === 'tb' || open.kind === 'team',
     onProgress: (p, st) => { if (open.kind === 'task') mgCache[open.n] = st; const now = performance.now(); if (now - mgSendT > 400) { mgSendT = now; send({ t: 'mg', ev: 'progress' }); } },
@@ -969,14 +969,15 @@ function vignette(rgb, a, width = 0.55) {
   g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, `rgba(${rgb},${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
 }
 // voice activity: are YOU talking? (hiding spots: they can hear you; pitch scene: mouths move)
-const vad = { an: null, buf: null, over: 0, until: 0, sent: 0, stream: null };
+window.__micLevel = () => vad.level || 0;
+const vad = { level: 0, an: null, buf: null, over: 0, until: 0, sent: 0, stream: null };
 function updateVAD() {
   const now = performance.now();
-  if (!voice.stream || !voice.enabled) { vad.until = 0; $('#micbtn').classList.remove('talking'); return; }
+  if (!voice.stream || !voice.enabled) { vad.level = 0; vad.until = 0; $('#micbtn').classList.remove('talking'); return; }
   const ac = audioCtx(); if (!ac) return;
   if (vad.stream !== voice.stream) { vad.stream = voice.stream; const src = ac.createMediaStreamSource(voice.stream); vad.an = ac.createAnalyser(); vad.an.fftSize = 1024; src.connect(vad.an); vad.buf = new Float32Array(1024); }
   vad.an.getFloatTimeDomainData(vad.buf); let sum = 0; for (const v of vad.buf) sum += v * v;
-  const rms = Math.sqrt(sum / vad.buf.length);
+  const rms = Math.sqrt(sum / vad.buf.length); vad.level = rms;
   if (rms > 0.035) { vad.over = vad.over || now; if (now - vad.over > 220) vad.until = now + 350; } else vad.over = 0;
   const talking = now < vad.until;
   $('#micbtn').classList.toggle('talking', talking);

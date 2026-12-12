@@ -196,6 +196,7 @@ export const MINIGAMES = {
   makead:       { client: 'Theater Kids', title: 'Make Us an Ad', st: 'V', gain: 4, min: 6, how: 'Look at the two vibe icons. Pick the image, slogan and font that fit one of them. Then click the sparkles fast.' },
   plasticsort:  { client: 'Plastic Girls', title: 'Plastic Sorter', st: 'w', gain: 4, min: 6, how: 'Each item shows a number 1-7. Press that number (or click the matching bin) before it falls off.' },
   buildchair:   { client: 'Plastic Girls', title: 'Build the Chair', st: 'd', gain: 4, min: 6, how: 'Click a plastic block, then click where it goes in the chair outline. R rotates. Fill the chair.' },
+  zoomcall:     { client: 'Back2Work', title: 'Keep the Candidate on the Call', st: 'd', gain: 4, min: 8, how: 'Their attention drains FAST. Mash any keys to type a dumb question, ENTER to send it. Shake your mouse like crazy. Yell into your mic. If it hits zero they leave the call. Keep them 15s.' },
   reskill:      { client: 'Back2Work', title: 'Reskill the Workforce', st: 'd', gain: 4, min: 6, how: 'Send each person to a gig with NO skill icons in common with theirs. Click the gig or press 1-6.' },
   stapler:      { client: 'God', title: "Steal God's Stapler", st: 'G', gain: 9, min: 6, how: "Reach toward the stapler. Only grab (SPACE) while God's hand is lifted. Pull back without touching anything." },
   // special-purpose
@@ -205,7 +206,7 @@ export const MINIGAMES = {
   notes:        { client: 'Workshop', title: 'Workshop: Look Busy', st: '*', gain: 0, min: 0, how: 'Her back is turned: type the pink letters of the evil mantra. She turns around: mash any keys to look busy, or she notices.' },
 };
 // Each week: 3 teams of 4 (the 11 playable residents + Potato), each with one MANDATOR (a client) for the whole week.
-// The team only gets that mandator's minigames. (Theater Kids and Back2Work have one game each, so they're not mandators.)
+// The team only gets that mandator's minigames. (Theater Kids have one game, so they're not a mandator.)
 export const MANDATORS = {
   baldcap:    { company: 'Big Bald Capital', line: "Big Bald Capital. We put the 'capital' in capitalism. And the 'bald'. Make me richer.", buzz: ['ROI', 'yacht', 'legacy', 'disrupt', 'gold', 'shareholder', 'synergy', 'empire'] },
   dogmom:     { company: 'Dog Moms Inc.', line: "Dog Moms Inc. Our dogs are our babies. Our babies need a brand. Woof.", buzz: ['fur baby', 'community', 'wellness', 'paw', 'adopt', 'love', 'organic', 'mom'] },
@@ -214,6 +215,7 @@ export const MANDATORS = {
   plasticgirls: null,
   plasticgirl:{ company: 'Plastic Girls', line: "Plastic Girls. Plastic is a renewable feeling. Make it furniture.", buzz: ['sustainable', 'plastic', 'aesthetic', 'circular', 'vibe', 'pink', 'design', 'forever'] },
   seedguy:    { company: 'Seed Guy', line: "Seed Guy. Seeds. Regulated, unregulated, it's a spectrum. Plant my vision.", buzz: ['seed', 'growth', 'regulation', 'organic', 'scale', 'roots', 'harvest', 'regional'] },
+  back2work:  { company: 'Back2Work', line: "Back2Work. Your decades of expertise are now... content. Reskill them. Keep them on the call.", buzz: ['reskill', 'gig', 'upskill', 'hustle', 'pivot', 'talent', 'remote', 'agile'] },
   womanold:   { company: 'Womanhood Inc.', line: "Womanhood Inc. We are women. We are incorporated. Sign here.", buzz: ['empower', 'community', 'leadership', 'women', 'signature', 'legacy', 'circle', 'authentic'] },
 };
 delete MANDATORS.plasticgirls;
