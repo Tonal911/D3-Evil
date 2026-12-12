@@ -58,11 +58,11 @@
 14. **One-on-ones / the Fishbowl.**
    - Bug: when the one-on-one is over it never ends by itself; it always waits for Suster-Chan. Make it end automatically when the
      timer runs out (Suster-Chan can still free you EARLY).
-   - Rework: White Girl Jesus doesn't do the 1:1 herself; she throws you in the Fishbowl with a **robot / AI computer** and goes back
-     to hunting people. The robot asks questions that straddle personal and corporate:
-     "How have you been making space for your teammates?", "Do you feel connected to your team?",
-     "Are you listening to what's happening in the team, or to your mandator?",
-     "Can we talk about how your vision and the team's are diverging with regards to your deliverables?", etc.
+   - (Superseded: no robot.) KEEP the current quiz 1:1 with White Girl Jesus, and White Girl Jesus STAYS in the Fishbowl
+     (stops patrolling) so there's one less facilitator on the floor; tasks were becoming impossible.
+   - Expand the quiz to ~20 questions (mix in the personal/corporate ones: "How have you been making space for your teammates?",
+     "Are you listening to the team or to your mandator?", "How are your vision and the team's diverging re: deliverables?").
+   - Answering everything right cuts the stint drastically: from the ~30 s minimum down to ~5 s (being stopped mid-task is already the punishment).
 15. **Dog CPR:** one input method throughout. If compressions are Space, the nose boops are Space too (no switching to Enter).
 16. **Hockey Ticket Charity, round 2.**
    - Kids standing on top of charity stands is confusing. Each slot is EITHER a charity OR a kid, clearly different at a glance.
@@ -79,3 +79,6 @@
    - When she TURNS AROUND: the screen goes black with "DO EVIL", and you type the shown **evil mantra** exactly; each finished mantra
      adds a small amount to the evil meter.
    - Getting caught = typing a mantra (or the screen still black) when she turns back.
+19. **Sound effects** need a dedicated pass (separate challenge).
+20. **Hover info on characters:** hovering anyone shows their name and role, coloured by type (playable resident vs. AI-only vs. facilitator
+   vs. client/staff NPC). Maybe: click to see how much evil they've created this week.
