@@ -55,3 +55,17 @@
      - **Ready-up:** a "Ready for tomorrow" button bottom-right for every player; the next day starts when everyone has clicked it
        (or the host forces it).
      - **Auto-roll toggle** in the lobby/main menu (host setting): if on, the next day starts automatically after the end-of-day recap.
+14. **One-on-ones / the Fishbowl.**
+   - Bug: when the one-on-one is over it never ends by itself; it always waits for Suster-Chan. Make it end automatically when the
+     timer runs out (Suster-Chan can still free you EARLY).
+   - Rework: White Girl Jesus doesn't do the 1:1 herself; she throws you in the Fishbowl with a **robot / AI computer** and goes back
+     to hunting people. The robot asks questions that straddle personal and corporate:
+     "How have you been making space for your teammates?", "Do you feel connected to your team?",
+     "Are you listening to what's happening in the team, or to your mandator?",
+     "Can we talk about how your vision and the team's are diverging with regards to your deliverables?", etc.
+15. **Dog CPR:** one input method throughout. If compressions are Space, the nose boops are Space too (no switching to Enter).
+16. **Hockey Ticket Charity, round 2.**
+   - Kids standing on top of charity stands is confusing. Each slot is EITHER a charity OR a kid, clearly different at a glance.
+   - Charities: small symbol + a few readable words ("Save the Kids", "Clean Water", "Food Bank"...).
+   - Move the tax write-off into the rows as a moving target (instead of a fixed safe in the corner).
+   - Use real sprites (kids/booths in the cast's sprite style) instead of the rough pixel drawings.
