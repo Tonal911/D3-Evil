@@ -198,6 +198,12 @@ export const MINIGAMES = {
   buildchair:   { client: 'Plastic Girls', title: 'Build the Chair', st: 'd', gain: 4, min: 6, how: 'Click a plastic block, then click where it goes in the chair outline. R rotates. Fill the chair.' },
   zoomcall:     { client: '*', any: true, title: 'Stakeholder Interview', st: 'd', gain: 4, min: 8, how: 'Their attention drains FAST. Mash any keys to type a dumb question, ENTER to send it. Shake your mouse like crazy. Yell into your mic. If it hits zero they leave the call. Keep them 15s.' },
   reskill:      { client: 'Back2Work', title: 'Reskill the Workforce', st: 'd', gain: 4, min: 6, how: 'Send each person to a gig with NO skill icons in common with theirs. Click the gig or press 1-6.' },
+  drumcircle:  { client: 'Womanhood Inc.', title: 'The Empowerment Drum Circle', st: 'V', gain: 4, min: 6, how: 'The circle drums 4 beats, then it is YOUR turn: echo them on the beat with the ARROWS and SPACE (gong). Grey = silence. 3 bars.' },
+  brunchseats: { client: 'Womanhood Inc.', title: 'Networking Brunch Seating', st: 'H', gain: 4, min: 5, how: 'Drag each guest to a seat. Neighbours must share a name-tag icon, like dominoes. Start from the boss.' },
+  shrinkwrap:  { client: 'Plastic Girls', title: 'Shrink-Wrap Everything', st: 'd', gain: 4, min: 6, how: 'Hold the mouse and draw a loop around things on the conveyor to shrink-wrap them before they fall off. Wrap 8.' },
+  pinkpaint:   { client: 'Plastic Girls', title: 'Make It Pink', st: 'B', gain: 4, min: 6, how: 'Hold the mouse and roll pink paint over the furniture until it is 90% pink. Do not paint the cat or the intern.' },
+  pupachino:   { client: 'Dog Moms Inc.', title: 'Pupachino Barista', st: 'd', gain: 4, min: 6, how: 'Read the dog\'s order bubble. Click the right cup, foam and bones, then ring the bell. 3 dogs.' },
+  goldbars:    { client: 'Big Bald Capital', title: 'Golden Parachute', st: 'V', gain: 4, min: 6, how: 'Steer the CEO with the LEFT / RIGHT arrows. Grab 10 gold bars. Dodge the tax auditors\' paper planes.' },
   sabotage:     { client: 'The Office', title: 'Office Sabotage', st: '*', gain: 0, min: 2, how: 'Anyone can do it. Punch in the arrow sequence FAST to wreck it. It adds evil, and the office reacts.' },
   stapler:      { client: 'God', title: "Steal God's Stapler", st: 'G', gain: 9, min: 6, how: "Reach toward the stapler. Only grab (SPACE) while God's hand is lifted. Pull back without touching anything." },
   // special-purpose
