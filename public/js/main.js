@@ -3,7 +3,7 @@ import {
   TILE, MAP_W, MAP_H, MAP_ROWS, TABLE_LAYOUTS, CHARS, PLAYABLE, COOLDOWNS, SPEED, LIGHT, CONE_RANGE, CONE_HALF, HEAR_VOICE, WHISPER_RANGE,
   BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, WEEK_DAYS, DAY_NAMES, DAY_LONG, DIFFICULTY, MINIGAMES, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations,
 } from '../shared/game.js';
-import { initAudio, sfx, speak, setTension, toggleMusic, toggleTTS } from './audio.js';
+import { initAudio, sfx, speak, setTension, toggleMusic, toggleTTS, footstep } from './audio.js';
 import { Voice } from './voice.js';
 import { mountMinigame, closeMinigame, minigameOpen, setDanger } from './mghost.js';
 
@@ -119,7 +119,7 @@ function onEvent(ev) {
         $('#endscreen').classList.remove('hidden');
         const txt = ev.kind === 'win' ? `ROCKY BRO IS FREE.<br><small>(on ${ev.day})</small><br><br>perfect calm. perfect peace. perfect evil.<br><br>no sweatpants please.`
           : ev.kind === 'weeklost' ? `FRIDAY, 5:00PM.<br><br>the week is over.<br>rocky bro stays in the cage.<br><br>new week starts monday.`
-          : `${ev.day.toUpperCase()}, 5:00PM.<br><br>+${ev.gained}% evil today · ${ev.caught} fishbowl trips<br>evil meter: ${ev.meter}%<br><br>see you ${ev.next}.`;
+          : `${ev.day.toUpperCase()}, 5:00PM.<br><br>+${ev.gained}% evil today${ev.ai ? ` (AI coworkers: +${ev.ai}%)` : ''} · ${ev.caught} fishbowl trips<br>evil meter: ${ev.meter}%<br><br>see you ${ev.next}.`;
         $('#endtext').innerHTML = txt; ev.win ? sfx.win() : sfx.lose();
       }
       else $('#endscreen').classList.add('hidden');
@@ -757,9 +757,20 @@ function frame(t) {
     for (const p of S.roster) { if (!p.eid || p.cid === S.cid) continue; const e = S.ents.get(p.eid); if (!e) continue; const d = Math.hypot(e.x - local.x, e.y - local.y); let v = Math.max(0, Math.min(1, 1 - (d - 2) / (HEAR_VOICE - 2))); if (v > 0 && !los(local.x, local.y, e.x, e.y)) v *= 0.35; vol[p.cid] = v; }
     voice.setVolumes(vol);
     let tension = 0;
-    for (const e of S.ents.values()) if (CHARS[e.cid]?.role === 'facilitator') { const d = Math.hypot(e.x - local.x, e.y - local.y); if (d < 8) tension = Math.max(tension, 1 - d / 8); }
+    for (const e of S.ents.values()) {
+      if (CHARS[e.cid]?.role !== 'facilitator' || e.x === undefined || (e.fl & 32)) continue;
+      const d = Math.hypot(e.x - local.x, e.y - local.y);
+      if (d < 9) tension = Math.max(tension, 1 - d / 9);
+      if ((e.fl & 256) && d < 14) tension = Math.max(tension, 0.8 + 0.2 * (1 - d / 14));          // someone is being chased nearby
+      // footsteps: you hear them coming, through walls
+      if (fogOn() && e.anim === 1 && d < 13) {
+        const gap = (e.fl & 256) ? 210 : 340; e._stepT = e._stepT || 0;
+        if (t > e._stepT) { e._stepT = t + gap; footstep(Math.pow(1 - d / 13, 1.6), (e.x - local.x) / 7, e.cid === 'labaddie' ? 'heel' : 'thud', !los(local.x, local.y, e.x, e.y)); }
+      }
+    }
     if (me.fl & 2) tension = Math.min(1, tension * 1.6);
-    setTension(fogOn() ? tension : 0);
+    tension = Math.max(tension, (stressLevel(S.stress || 0)) * 0.08);
+    setTension(fogOn() ? tension : (S.phase === 'work' || S.phase === 'finale') ? 0.15 : 0);
     if (fogOn() && tension > 0.35 && t > hbT) { hbT = t + 900 - tension * 450; sfx.heartbeat(tension); }
   }
   requestAnimationFrame(frame);

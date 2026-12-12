@@ -20,7 +20,7 @@ export const ONBOARD_UNTIL = 0.5;       // after a lost week, Monday 9am-1pm is 
 export const ONBOARD_SPEED = 3;         // ...but the clock runs 3x so it's ~80 real seconds
 // each failed week in a row escalates (max 3): faster, sharper facilitators, longer cooldowns
 export const ESCALATE = (L) => ({ speed: 1 + 0.15 * L, cone: 0.9 * L, half: 0.12 * L, cd: 1 + 0.5 * L, react: L });           // Friday 4:00pm: everyone gets pulled into the FLAP
-export const GAIN = { task: 0.12, dish: 0.12, dishAI: 0.05, workshop: 0.04, workshopAI: 0.012, note: 0.35, aiMult: 0.22, caughtPenalty: 1.5, seedDrain: 0.005 };
+export const GAIN = { task: 0.12, dish: 0.12, dishAI: 0.05, workshop: 0.04, workshopAI: 0.012, note: 0.35, aiMult: 0.22, caughtPenalty: 1.5, seedDrain: 0.005, special: 2.5, power: 0.4 };
 export const SPEED = 4.2;             // tiles / s
 export const RADIUS = 0.3;            // collision radius (tiles)
 export const LIGHT = 5.2;             // light radius (tiles)

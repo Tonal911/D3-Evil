@@ -61,59 +61,64 @@ export const sfx = {
   lose() { [392, 349, 311, 262].forEach((f, i) => tone(f, 0.35, 'triangle', 0.18, i * 0.3)); },
 };
 
-// office heist groove: kick/clap/hats, syncopated filtered bass, minor-9 stabs, a delayed pluck arp.
-// Sample-accurate (scheduled on the audio clock with a lookahead). Tension = faster, busier hats, an extra pulse.
-let tense = 0;
+// Drums only. No notes, no bass. A driving rhythm whose intensity follows the danger:
+//   calm: soft kick + closed hats + rim ticks.  tense (>0.3): snare backbeat, 16th hats.
+//   danger (>0.65, being chased / a facilitator right there): faster, four-on-the-floor + syncopated kicks, toms, crash.
+let tense = 0, inten = 0;
 export function setTension(v) { tense = v; }
-let mbus = null;
-function bus() {
-  if (mbus) return mbus;
-  const dl = ac.createDelay(1), fb = ac.createGain(), wet = ac.createGain(), lp = ac.createBiquadFilter();
-  dl.delayTime.value = 0.4; fb.gain.value = 0.32; wet.gain.value = 0.3; lp.type = 'lowpass'; lp.frequency.value = 2600;
-  dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(wet); wet.connect(musicGain);
-  mbus = { dry: musicGain, delay: dl }; return mbus;
-}
-function mv(freq, at, dur, type, vol, cutoff = 0, dest = musicGain, q = 1) {
-  const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(freq, at);
-  g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(vol, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  let n = o; if (cutoff) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(cutoff, at); f.frequency.exponentialRampToValueAtTime(Math.max(80, cutoff * 0.25), at + dur); f.Q.value = q; o.connect(f); n = f; }
-  n.connect(g); g.connect(dest); o.start(at); o.stop(at + dur + 0.05);
-}
-let hatBuf = null;
-function mnoise(at, dur, vol, hp, dest = musicGain) {
-  if (!hatBuf) { const n = ac.sampleRate; hatBuf = ac.createBuffer(1, n, n); const d = hatBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
-  const s = ac.createBufferSource(); s.buffer = hatBuf; const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+let nbuf = null;
+function nz(at, dur, vol, hp, lp = 0, dest = musicGain) {
+  if (!nbuf) { const n = ac.sampleRate; nbuf = ac.createBuffer(1, n, n); const d = nbuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
+  const s = ac.createBufferSource(); s.buffer = nbuf; const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
   const g = ac.createGain(); g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  s.connect(f); f.connect(g); g.connect(dest); s.start(at, Math.random() * 0.5); s.stop(at + dur + 0.02);
+  let n = f; if (lp) { const l = ac.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = lp; f.connect(l); n = l; }
+  s.connect(f); n.connect(g); g.connect(dest); s.start(at, Math.random() * 0.5); s.stop(at + dur + 0.02);
 }
-function kick(at, vol) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(140, at); o.frequency.exponentialRampToValueAtTime(42, at + 0.14); g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.28); o.connect(g); g.connect(musicGain); o.start(at); o.stop(at + 0.3); }
-const MIDI = (m) => 440 * Math.pow(2, (m - 69) / 12);
-// Am9 | Fmaj7#11 | Dm9 | E7sus4 -> E7
-const CHORDS = [[57, 60, 64, 67, 71], [53, 57, 60, 64, 71], [50, 57, 60, 64, 65], [52, 57, 59, 62, 64]];
-const BASS = [[45, 0, 0, 45, 0, 0, 57, 0, 45, 0, 55, 0, 0, 57, 0, 52], [41, 0, 0, 41, 0, 0, 53, 0, 41, 0, 48, 0, 0, 53, 0, 52],
-              [38, 0, 0, 38, 0, 0, 50, 0, 38, 0, 45, 0, 0, 50, 0, 48], [40, 0, 0, 40, 0, 0, 52, 0, 40, 0, 47, 0, 50, 0, 52, 44]];
-const ARP = [0, 2, 1, 3, 4, 3, 1, 2];
+function drum(at, f0, f1, dur, vol, type = 'sine') { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + dur * 0.6); g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); o.connect(g); g.connect(musicGain); o.start(at); o.stop(at + dur + 0.02); }
+const kick = (at, v) => drum(at, 150, 44, 0.32, v);
+const snare = (at, v) => { nz(at, 0.16, v, 1200); drum(at, 220, 160, 0.08, v * 0.5, 'triangle'); };
+const hat = (at, v, open) => nz(at, open ? 0.14 : 0.035, v, 7500);
+const rim = (at, v) => { nz(at, 0.03, v, 2500, 6000); drum(at, 1700, 1500, 0.025, v * 0.4, 'square'); };
+const tom = (at, f, v) => drum(at, f, f * 0.55, 0.22, v);
+const crash = (at, v) => nz(at, 1.1, v, 4500);
 function startMusic() {
-  const B = bus(); let step = 0, next = ac.currentTime + 0.1;
+  let step = 0, next = ac.currentTime + 0.1;
   const sched = () => {
     if (!ac) return;
     while (next < ac.currentTime + 0.2) {
-      const bpm = tense > 0.5 ? 126 : 108, s16 = 60 / bpm / 4;
+      inten += (tense - inten) * (tense > inten ? 0.35 : 0.04);          // rise fast, settle slowly
+      const bpm = 96 + inten * 44, s16 = 60 / bpm / 4, i = step % 16, bar = Math.floor(step / 16) % 4;
       if (musicOn) {
-        const bar = Math.floor(step / 16) % 4, i = step % 16, ch = CHORDS[bar];
-        if (i % 8 === 0 || (i === 14 && bar === 3)) kick(next, 0.95);
-        if (i === 4 || i === 12) { mnoise(next, 0.12, 0.4, 1400); mnoise(next + 0.012, 0.08, 0.25, 2500); }
-        if (i % 2 === 0 || tense > 0.4) mnoise(next, i % 4 === 2 ? 0.09 : 0.035, (i % 4 === 2 ? 0.12 : 0.08) * (0.8 + Math.random() * 0.3), 7000);
-        const bn = BASS[bar][i]; if (bn) mv(MIDI(bn), next, s16 * 1.8, 'sawtooth', 0.4, 900, musicGain, 6);
-        if (i === 2 || i === 10 || (i === 7 && bar % 2)) ch.slice(1).forEach((m) => mv(MIDI(m), next, s16 * 1.4, 'triangle', 0.085, 3000));
-        if (i % 2 === 1) { const m = ch[ARP[(i >> 1) % 8]] + 12 + (bar === 3 && i > 8 ? 12 : 0); mv(MIDI(m), next, s16 * 1.2, 'square', 0.05, 4200, B.delay); mv(MIDI(m), next, s16 * 1.2, 'square', 0.055, 4200); }
-        if (tense > 0.3 && i % 2 === 0) mv(MIDI(ch[0] + 24), next, s16 * 0.6, 'square', 0.05 * tense, 2500);
+        const hi = inten > 0.65, mid = inten > 0.3, sw = (Math.random() - 0.5) * 0.004;
+        // kick
+        if (i === 0 || i === 8 || (mid && (i === 10 || (bar === 3 && i === 14))) || (hi && (i % 4 === 0 || i === 7 || i === 11))) kick(next, 0.55 + inten * 0.35);
+        // backbeat: rim when calm, snare when tense
+        if (i === 4 || i === 12) mid ? snare(next, 0.22 + inten * 0.2) : rim(next, 0.12);
+        if (hi && bar === 3 && i >= 12) snare(next, 0.12 + (i - 12) * 0.05);            // roll into the next phrase
+        // hats
+        if (i % 2 === 0) hat(next + sw, (i % 4 === 2 ? 0.07 : 0.045) * (0.8 + Math.random() * 0.4), i === 14 && mid);
+        else if (mid) hat(next + sw, 0.025 + inten * 0.03, false);
+        // toms / crash in danger
+        if (hi && bar === 1 && (i === 13 || i === 15)) tom(next, i === 13 ? 160 : 110, 0.32);
+        if (hi && i === 0 && bar % 2 === 0) crash(next, 0.09);
+        if (!mid && i === 6 && bar === 2) rim(next, 0.08);
       }
-      step++; next += 60 / (tense > 0.5 ? 126 : 108) / 4;
+      step++; next += s16;
     }
     musicTimer = setTimeout(sched, 50);
   };
   sched();
+}
+
+// a facilitator's footstep: louder when close, panned to where they are, muffled through walls
+export function footstep(vol, pan, kind = 'heel', muffled = false) {
+  if (!ac || vol < 0.01) return;
+  const t = ac.currentTime, p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(master);
+  const dest = muffled ? (() => { const l = ac.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = 700; l.connect(p); return l; })() : p;
+  const o = ac.createOscillator(), g = ac.createGain();
+  if (kind === 'heel') { o.type = 'square'; o.frequency.setValueAtTime(1900, t); o.frequency.exponentialRampToValueAtTime(900, t + 0.03); g.gain.setValueAtTime(vol * 0.18, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); }
+  else { o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.08); g.gain.setValueAtTime(vol * 0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); }
+  o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.15);
 }
 
 const lastSpoken = new Map();

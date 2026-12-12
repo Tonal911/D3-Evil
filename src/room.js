@@ -14,6 +14,8 @@ const FISHBOWL_IN = { x: 30.5, y: 26.5 }, FISHBOWL_OUT = { x: 36.5, y: 25.5 };
 const QUIET_IN = { x: 32.5, y: 38.5 }, QUIET_OUT = { x: 36.5, y: 34.5 };
 const RITUAL = [{ x: 25.5, y: 8.5 }, { x: 28.5, y: 7.5 }, { x: 26.5, y: 9.5 }];
 const CAGE = { x: 27, y: 8 };
+const AI_QUOTA = [15, 15, 10, 6, 3, 1];   // AI evil per day (% of the meter) by number of human players
+const CHASE_CAP = [0.93, 0.95, 0.97, 1.0, 1.08];   // chase speed ceiling vs the player, per stress level
 const GOD_DESK = { x: 21.5, y: 7.6 }, GOD_SIGHT = 4.5;   // God barely looks up: only direct, close sight
 
 export class GameRoom extends DurableObject {
@@ -35,12 +37,12 @@ export class GameRoom extends DurableObject {
   newWeek(diff, extra = {}) { return { pods: this.makePods(), day: 1, meter: 0, dishes: 0, log: [], diff: diff || (this.week && this.week.diff) || 'medium', stats: {}, num: 1, level: 0, onboarding: false, ...extra }; }
   get E() { return ESCALATE(this.week.level || 0); }
   get D() { return DIFFICULTY[this.week.diff] || DIFFICULTY.medium; }
-  stat(e, k, v = 1) { if (e.kind !== 'res') return; const s = (this.week.stats[e.cid] ||= { tasks: 0, evil: 0, dishes: 0, fishbowl: 0, spotted: 0, powers: 0, whispers: 0, workSec: 0, evilSec: 0 }); s[k] = Math.round(((s[k] || 0) + v) * 100) / 100; }
+  stat(e, k, v = 1) { if (e.kind !== 'res') return; if (k === 'evil' && e.ctrl === 'ai') this.aiDay = (this.aiDay || 0) + v; const s = (this.week.stats[e.cid] ||= { tasks: 0, evil: 0, dishes: 0, fishbowl: 0, spotted: 0, powers: 0, whispers: 0, workSec: 0, evilSec: 0 }); s[k] = Math.round(((s[k] || 0) + v) * 100) / 100; }
   saveWeek() { this.ctx.storage.put('week', this.week).catch(() => {}); }
 
   // ---------------------------------------------------------------- lifecycle
   reset(first = false) {
-    this._coffeeSpot = null; this.godFirstCoffee = false;
+    this._coffeeSpot = null; this.godFirstCoffee = false; this.aiDay = 0;
     this.layout = (Math.random() * TABLE_LAYOUTS.length) | 0;
     this.grid = makeGrid(this.layout);
     this.stations = findStations();
@@ -195,6 +197,19 @@ export class GameRoom extends DurableObject {
     if (m.cmd === 'stats') for (const e of this.ents.values()) if (e.kind === 'res') { this.stat(e, 'tasks', (Math.random() * 9) | 0); this.stat(e, 'evil', Math.random() * 8); this.stat(e, 'fishbowl', (Math.random() * 4) | 0); this.stat(e, 'dishes', (Math.random() * 6) | 0); this.stat(e, 'workSec', (Math.random() * 300) | 0); this.stat(e, 'spotted', (Math.random() * 5) | 0); }
   }
 
+  // The AI coworkers carry more of the week when fewer humans play: their evil tracks a daily quota
+  // (solo ~15% of the meter per day, shrinking as more people join). Natural AI evil counts toward it; the rest trickles in.
+  aiTopUp(dt) {
+    const humans = [...this.clients.values()].filter((c) => c.eid).length;
+    const quota = AI_QUOTA[Math.min(AI_QUOTA.length - 1, humans)] * this.D.gain;
+    const freeAI = [...this.ents.values()].filter((e) => e.kind === 'res' && e.ctrl === 'ai' && !e.jail).length;
+    if (!quota || !freeAI) return;
+    const target = quota * (this.day / DAY_SECONDS), deficit = target - (this.aiDay || 0);
+    if (deficit <= 0) return;
+    const g = Math.min(deficit, dt * quota / DAY_SECONDS * 2.5);
+    this.meter += g; this.aiDay = (this.aiDay || 0) + g;
+  }
+
   // everyone who picked a character is ready + auto-start on -> 4s countdown
   checkReady() {
     const players = [...this.clients.values()].filter((c) => c.eid);
@@ -336,6 +351,7 @@ export class GameRoom extends DurableObject {
       if (this.onboard) this.updateOnboarding();
       if (this.week.day >= WEEK_DAYS && this.day >= DAY_SECONDS * FLAP_AT && !this.flap && !this.result) this.startFlap();
       if (this.day >= DAY_SECONDS && !this.result) this.endDay(false);
+      if (this.phase === 'work') this.aiTopUp(dt);
     }
     if (this.phase === 'end' && this.now > this.phaseUntil) { this.reset(); this.ev({ k: 'phase', phase: 'lobby', layout: this.layout }); this.checkReady(); this.sendRoster(); }
     if (this.phase === 'lobby' && this.rollAt && this.now > this.rollAt) this.startDay();
@@ -565,6 +581,7 @@ export class GameRoom extends DurableObject {
     if (e.ctrl !== 'human' || !SPECIALS[e.cid] || (e.charge || 0) < 100) return;
     if (e.jail || e.hidden || this.now < e.stunUntil || (this.phase !== 'work' && this.phase !== 'finale') || this.flap || this.workshop) return;
     e.charge = 0; this.stat(e, 'powers'); this.closeMg(e);
+    { const g = GAIN.special * this.D.gain; this.meter += g; this.stat(e, 'evil', g); if (e.owner) this.send(e.owner, { t: 'toast', text: `${SPECIALS[e.cid]}: +${Math.round(g * 10) / 10}% evil`, kind: 'good' }); }
     const bolo = this.now < this.boloUntil;
     const [vx, vy] = typeof ax === 'number' ? [Math.cos(ax), Math.sin(ax)] : DIR_VEC[e.dir];
     const name = SPECIALS[e.cid];
@@ -807,6 +824,7 @@ export class GameRoom extends DurableObject {
     const cdDef = COOLDOWNS[e.cid]; if (!cdDef || !cdDef[k]) return;
     if (this.now < (e.cd[k] || 0)) return;
     e.cd[k] = this.now + cdDef[k] * this.E.cd; this.stat(e, 'powers');
+    if (this.phase === 'work' || this.phase === 'finale') { const g = GAIN.power * this.D.gain; this.meter += g; this.stat(e, 'evil', g); }
     const [vx, vy] = (typeof ax === 'number') ? [Math.cos(ax), Math.sin(ax)] : DIR_VEC[e.dir];
     const aim = Math.atan2(vy, vx);
     const noisy = (p, r = 10) => { const f = this.nearestFac(p); if (f && dist(f, p) < r) this.investigate(f, p); };
@@ -1133,7 +1151,7 @@ export class GameRoom extends DurableObject {
       this.week.day++; this.week.meter = this.meter; this.week.dishes = Math.floor(this.dishes * 0.6); // the night cleaner does a little
     }
     this.saveWeek();
-    this.ev({ k: 'phase', phase: 'end', win, kind, gained, caught: this.caughtToday, day: dayName, meter: Math.round(this.meter), next: kind === 'dayover' ? DAY_LONG[this.week.day - 1] : null });
+    this.ev({ k: 'phase', phase: 'end', win, kind, gained, ai: Math.round((this.aiDay || 0) * 10) / 10, caught: this.caughtToday, day: dayName, meter: Math.round(this.meter), next: kind === 'dayover' ? DAY_LONG[this.week.day - 1] : null });
     this.sendRoster();
   }
 
@@ -1211,7 +1229,8 @@ export class GameRoom extends DurableObject {
       if (see && r.seated && r.mode === 'work' && this.now - (r.lastSpotted || 0) > 2.5) { this.say(e, pick(LINES.giveup)); e.ai = { s: 'idle', t: this.now + 2 }; return; }
       if (this.now - a.seenAt > 3) { this.say(e, 'Hm. Where did they go?'); if (r.ctrl === 'human') { r.charge = Math.min(100, (r.charge || 0) + CHARGE.escape); this.send(r.owner, { t: 'toast', text: `Escaped! (+${CHARGE.escape} special charge)`, kind: 'good' }); } e.ai = { s: 'investigate', to: a.last, path: null, t: this.now + 6 }; return; }
       if (this.now > (a.repath || 0)) { this.goto(e, see ? r : a.last); a.repath = this.now + 0.45; }
-      this.walkPath(e, sp * this.D.chase, dt);
+      { const L = stressLevel(this.stress); const base = SPEED * (e.cid === 'labaddie' ? 0.9 : 0.82) * this.D.chase * this.E.speed * STRESS_LEVELS[L].speed;
+        this.walkPath(e, Math.min(base, SPEED * CHASE_CAP[L]), dt); }   // you can outrun them (barely), unless the office is at max stress
       if (dist(e, r) < CATCH_DIST) this.catch_(e, r);
       this.allyTricks(e, r);
       return;
