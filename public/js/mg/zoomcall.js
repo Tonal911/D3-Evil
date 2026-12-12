@@ -1,4 +1,4 @@
-// Keep the Candidate on the Call (Back2Work): a video interview with a candidate who is SO bored.
+// Stakeholder Interview (any mandator): a video call with the client's stakeholder, who is SO bored.
 // Their attention drains fast. Keep it up by: mashing keys to type a stupid question + ENTER to send it,
 // shaking your mouse like a maniac over the call, or yelling into your mic. Attention hits zero: they leave. You're alone.
 // Survive 15 seconds of their attention to finish. Sprites: the candidate and you are real cast sprites.
@@ -10,7 +10,7 @@ const QUESTIONS = [
   'is a hotdog a sandwich. defend', 'how many ducks could you fight', 'whats your biggest weakness (be honest) (dont)',
 ];
 const WAKE = ['HUH? sorry. yes.', '...oh. hi.', 'sorry my wifi', 'wait what', 'mhm mhm totally', '*jolts awake*'];
-const LEAVE = ['Candidate has left the meeting.'];
+const LEAVE = ['Stakeholder has left the meeting.'];
 
 export default {
   id: 'zoomcall',
@@ -21,7 +21,9 @@ export default {
     cv.style.cssText = 'position:absolute;left:0;top:0;width:640px;height:400px;image-rendering:pixelated';
     root.appendChild(cv); const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
     const load = (src) => { const i = new Image(); i.src = src; return i; };
-    const who = ['womanyoung', 'staffB', 'staffD', 'theater2', 'staffA'][(Math.random() * 5) | 0];
+    const CLIENT_CID = { 'Dog Moms Inc.': 'dogmom', 'Paper Bros': 'paperbros', 'Big Bald Capital': 'baldcap', 'Seed Guy': 'seedguy', 'Chicken Magazine': 'chickenmag', 'Womanhood Inc.': 'womanold', 'Theater Kids': 'theater1', 'Plastic Girls': 'plasticgirl', 'Back2Work': 'back2work' };
+    const company = (api.ext && api.ext.client) || 'Back2Work';
+    const who = CLIENT_CID[company] || ['womanyoung', 'staffB', 'staffD', 'theater2', 'staffA'][(Math.random() * 5) | 0];
     const cand = load(`/assets/chars16/${who}.png`), candTalk = load(`/assets/chars16/${who}_talk.png`);
     const me = load(`/assets/chars16/${(api.ext && api.ext.cid) || 'bolo'}.png`);
 
@@ -29,7 +31,7 @@ export default {
     let att = 70, survived = sv.s || 0, left = false, leftT = 0, raf = 0, last = performance.now(), finished = false;
     let typed = '', q = QUESTIONS[(Math.random() * QUESTIONS.length) | 0], chat = [], wake = null, shake = 0, lastMouse = null, yell = 0, phoneX = 0;
     const say = (t) => api.say(t);
-    say('"Back2Work candidate interview. They\'re... a little checked out. Keep them engaged."');
+    say(`"Stakeholder interview with ${company}. They're... a little checked out. Keep them engaged."`);
 
     const boost = (v) => { if (left || finished) return; const before = att; att = Math.min(100, att + v); if (before < 35 && att >= 35) { wake = { t: performance.now(), text: WAKE[(Math.random() * WAKE.length) | 0] }; api.sfx.pop(); } };
 
@@ -72,7 +74,7 @@ export default {
     function draw(now) {
       R('#16161c', 0, 0, 320, 200);
       // top bar
-      R('#232330', 0, 0, 320, 12); T('Back2Work · Candidate Interview', 4, 2, '#c8c8d8', `8px ${V}`); R('#e0404a', 290, 4, 4, 4); T('REC', 296, 2, '#e0404a', `8px ${V}`);
+      R('#232330', 0, 0, 320, 12); T(`${company} · Stakeholder Interview`, 4, 2, '#c8c8d8', `8px ${V}`); R('#e0404a', 290, 4, 4, 4); T('REC', 296, 2, '#e0404a', `8px ${V}`);
       // candidate tile
       const tx = 6, ty = 16, tw = 200, th = 150;
       R('#0c0c12', tx, ty, tw, th);
@@ -96,9 +98,9 @@ export default {
         } else phoneX = Math.max(0, phoneX - 0.1);
         if (asleep) { const z = (now / 600) % 1; T('z', tx + 150, ty + 50 - z * 20, `rgba(255,255,255,${1 - z})`, `10px ${P}`); T('Z', tx + 160, ty + 36 - z * 20, `rgba(255,255,255,${1 - z})`, `12px ${P}`); }
         if (wake && now - wake.t < 1500) { R('#fbf6ea', tx + 6, ty + 6, 110, 16); T(wake.text, tx + 10, ty + 9, '#1c1828'); }
-        R('#00000088', tx, ty + th - 12, 70, 12); T('candidate', tx + 3, ty + th - 11, '#ffffff');
+        R('#00000088', tx, ty + th - 12, 70, 12); T('stakeholder', tx + 3, ty + th - 11, '#ffffff');
       } else {
-        T('Candidate has left', tx + tw / 2, ty + 52, '#9a94b0', `6px ${P}`, 'center'); T('the meeting.', tx + tw / 2, ty + 64, '#9a94b0', `6px ${P}`, 'center'); T('you are alone.', tx + tw / 2, ty + 80, '#6a6480', `10px ${V}`, 'center');
+        T('Stakeholder has left', tx + tw / 2, ty + 52, '#9a94b0', `6px ${P}`, 'center'); T('the meeting.', tx + tw / 2, ty + 64, '#9a94b0', `6px ${P}`, 'center'); T('you are alone.', tx + tw / 2, ty + 80, '#6a6480', `10px ${V}`, 'center');
       }
       // your tile (shakes when you shake the mouse)
       const sx = 214 + (Math.random() - 0.5) * shake * 10, sy = 16 + (Math.random() - 0.5) * shake * 8;

@@ -32,8 +32,9 @@ export async function mountMinigame(id, opts) {
   closeMinigame('replace');
   const def = MINIGAMES[id] || { client: '?', title: id };
   const box = $('#mg');
-  box.querySelector('.mgclient').textContent = def.client;
-  drawFace(box.querySelector('.mgface'), def.client);
+  const client = (opts.ext && opts.ext.client) || def.client;
+  box.querySelector('.mgclient').textContent = client;
+  drawFace(box.querySelector('.mgface'), client);
   const how = box.querySelector('.mghow'); how.classList.add('hidden'); how.innerHTML = `<b>HOW TO PLAY</b><p>${def.how || ''}</p><small>click or press SPACE to close</small>`;
   box.querySelector('.mghelp').onclick = () => how.classList.toggle('hidden');
   how.onclick = () => how.classList.add('hidden');
@@ -86,11 +87,15 @@ export async function mountMinigame(id, opts) {
   if (!opts.noIntro && def.how) {
     await new Promise((res) => {
       const card = document.createElement('div'); card.className = 'mgintro';
-      card.innerHTML = `<div class="mgintro-in"><div class="mgintro-t">${def.title}</div><p>${def.how}</p><button>START</button><small>or press SPACE</small></div>`;
+      // read first: the START button unlocks after a short reading time (shorter when resuming), then you click it
+      const readMs = opts.saved ? 700 : Math.min(4000, 1500 + def.how.length * 12);
+      card.innerHTML = `<div class="mgintro-in"><div class="mgintro-t">${def.title}</div><p>${def.how}</p><button disabled><i></i><span>READ THIS...</span></button><small>click START when you're ready</small></div>`;
       root.appendChild(card);
-      const go = () => { if (!card.isConnected) return; card.remove(); subs.delete(kh); res(); };
-      const kh = (e, down) => { if (down && (e.key === ' ' || e.key === 'Enter')) go(); };
-      subs.add(kh); card.querySelector('button').onclick = go;
+      const btn = card.querySelector('button'), fill = btn.querySelector('i'), lab = btn.querySelector('span');
+      fill.style.transition = `width ${readMs}ms linear`; requestAnimationFrame(() => { fill.style.width = '100%'; });
+      const unlock = setTimeout(() => { btn.disabled = false; lab.textContent = 'START'; btn.classList.add('ready'); }, readMs);
+      const go = () => { if (!card.isConnected || btn.disabled) return; clearTimeout(unlock); card.remove(); res(); };
+      btn.onclick = go;
     });
     if (current !== cur) return;
   }

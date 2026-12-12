@@ -124,3 +124,6 @@ input { font-family: 'VT323', monospace; font-size: 20px; background: #f4ecd8; c
 #tut button { margin-top: 14px; font-family: 'Press Start 2P'; font-size: 11px; padding: 10px 14px; background: #f45f8c; color: #fff; border: 2px solid #ffd84a; cursor: pointer; }
 #micbtn.talking { box-shadow: 0 0 0 3px #7cf29b, 0 0 12px #7cf29b; }
 #evcard canvas.mface { width: 96px; height: 96px; image-rendering: pixelated; background: #9fe8e0; border: 3px solid #1c1828; margin: 6px 0; }
+.mgintro button { position: relative; overflow: hidden; } .mgintro button i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #ffffff33; }
+.mgintro button span { position: relative; } .mgintro button:disabled { opacity: .75; cursor: wait; } .mgintro button.ready { animation: pulse .8s ease-in-out infinite alternate; }
+@keyframes pulse { from { box-shadow: 0 0 0 0 #ffd84a; } to { box-shadow: 0 0 0 5px #ffd84a; } }

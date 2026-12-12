@@ -196,7 +196,7 @@ export const MINIGAMES = {
   makead:       { client: 'Theater Kids', title: 'Make Us an Ad', st: 'V', gain: 4, min: 6, how: 'Look at the two vibe icons. Pick the image, slogan and font that fit one of them. Then click the sparkles fast.' },
   plasticsort:  { client: 'Plastic Girls', title: 'Plastic Sorter', st: 'w', gain: 4, min: 6, how: 'Each item shows a number 1-7. Press that number (or click the matching bin) before it falls off.' },
   buildchair:   { client: 'Plastic Girls', title: 'Build the Chair', st: 'd', gain: 4, min: 6, how: 'Click a plastic block, then click where it goes in the chair outline. R rotates. Fill the chair.' },
-  zoomcall:     { client: 'Back2Work', title: 'Keep the Candidate on the Call', st: 'd', gain: 4, min: 8, how: 'Their attention drains FAST. Mash any keys to type a dumb question, ENTER to send it. Shake your mouse like crazy. Yell into your mic. If it hits zero they leave the call. Keep them 15s.' },
+  zoomcall:     { client: '*', any: true, title: 'Stakeholder Interview', st: 'd', gain: 4, min: 8, how: 'Their attention drains FAST. Mash any keys to type a dumb question, ENTER to send it. Shake your mouse like crazy. Yell into your mic. If it hits zero they leave the call. Keep them 15s.' },
   reskill:      { client: 'Back2Work', title: 'Reskill the Workforce', st: 'd', gain: 4, min: 6, how: 'Send each person to a gig with NO skill icons in common with theirs. Click the gig or press 1-6.' },
   stapler:      { client: 'God', title: "Steal God's Stapler", st: 'G', gain: 9, min: 6, how: "Reach toward the stapler. Only grab (SPACE) while God's hand is lifted. Pull back without touching anything." },
   // special-purpose
@@ -222,7 +222,7 @@ delete MANDATORS.plasticgirls;
 export const TEAM_SIZE = 4;
 export const TASK_POOL = Object.keys(MINIGAMES).filter((k) => !['dish', 'ritual', 'notes', 'spaghetti'].includes(k));
 // server task defs (AI coworkers still 'hold' for dur seconds; humans play the minigame)
-export const TASKS = TASK_POOL.map((id) => ({ id, mg: id, client: MINIGAMES[id].client, text: MINIGAMES[id].title, st: MINIGAMES[id].st, dur: MINIGAMES[id].min * 2, gain: MINIGAMES[id].gain, special: MINIGAMES[id].client === 'Seed Guy' ? 'seed' : undefined }));
+export const TASKS = TASK_POOL.map((id) => ({ id, mg: id, any: !!MINIGAMES[id].any, client: MINIGAMES[id].client, text: MINIGAMES[id].title, st: MINIGAMES[id].st, dur: MINIGAMES[id].min * 2, gain: MINIGAMES[id].gain, special: MINIGAMES[id].client === 'Seed Guy' ? 'seed' : undefined }));
 export const DISH = { id: 'dish', mg: 'dish', client: 'The Office', text: 'Leave a dirty dish in the sink', st: 'S', dur: 1.6, gain: 1, infinite: true };
 export const CHARGE = { task: 34, dish: 6, ally: 10, escape: 15 };
 export const SPECIALS = {

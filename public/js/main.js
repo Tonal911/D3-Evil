@@ -341,7 +341,7 @@ function openNearestMinigame() {
   if (S.phase !== 'work' && S.phase !== 'finale') { toast('Tasks start when the workday starts.'); return; }
   const ri = nearRitual();
   const t = nearestTask();
-  if (t) { if (isBrokenAt(t.x, t.y)) { toast('That machine is broken. Give it a minute.', 'warn'); return; } return startMg(t.mg || 'dish', { kind: 'task', n: t.n }, mgCache[t.n] || null); }
+  if (t) { if (isBrokenAt(t.x, t.y)) { toast('That machine is broken. Give it a minute.', 'warn'); return; } return startMg(t.mg || 'dish', { kind: 'task', n: t.n }, mgCache[t.n] || null, { client: t.client }); }
   if (nearSink()) return startMg('dish', { kind: 'dish' }, null);
   if (nearHide()) return send({ t: 'hide' });
 }

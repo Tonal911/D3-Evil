@@ -338,12 +338,12 @@ export class GameRoom extends DurableObject {
   newTask(team) {
     if (team == null || !this.week.mand || !this.week.mand[team]) return;
     const company = MANDATORS[this.week.mand[team]].company;
-    const mine = TASKS.filter((t) => t.client === company); if (!mine.length) return;
+    const mine = TASKS.filter((t) => t.client === company || t.any); if (!mine.length) return;
     const active = new Set(this.tasks.filter((t) => t.team === team).map((t) => t.def.id));
     const def = pick(mine.filter((t) => !active.has(t.id))) || pick(mine);
     const sts = this.stations.filter((s) => s.type === def.st && !this.tasks.some((t) => t.st === s));
     const st = pick(sts); if (!st) return;
-    this.tasks.push({ n: ++this.taskSeq, def, st, prog: 0, team }); this.tasksDirty = true;
+    this.tasks.push({ n: ++this.taskSeq, def, st, prog: 0, team, client: company }); this.tasksDirty = true;
   }
 
   // ---------------------------------------------------------------- main loop
@@ -1624,7 +1624,7 @@ export class GameRoom extends DurableObject {
       ws: this.workshop ? { topic: this.workshop.topic, facing: this.workshop.facing, warn: this.workshop.warn, left: Math.round(this.workshop.until - this.now) } : null,
       ev: this.events, lay: this.layout,
     };
-    if (this.tasksDirty || this.tick % 40 === 0) { snap.tasks = this.tasks.map((t) => ({ n: t.n, team: t.team, mg: t.def.mg, text: t.def.text, client: t.def.client, st: t.def.st, x: t.st.x, y: t.st.y, sx: t.st.sx, sy: t.st.sy, p: Math.round((t.prog / t.def.dur) * 100) / 100 })); this.tasksDirty = false; }
+    if (this.tasksDirty || this.tick % 40 === 0) { snap.tasks = this.tasks.map((t) => ({ n: t.n, team: t.team, mg: t.def.mg, text: t.def.text, client: t.client || t.def.client, st: t.def.st, x: t.st.x, y: t.st.y, sx: t.st.sx, sy: t.st.sy, p: Math.round((t.prog / t.def.dur) * 100) / 100 })); this.tasksDirty = false; }
     const base = JSON.stringify(snap);
     this.events = [];
     for (const [cid, c] of this.clients) {
