@@ -1,7 +1,7 @@
 // 3D Evil Residency — client.
 import {
   TILE, MAP_W, MAP_H, MAP_ROWS, TABLE_LAYOUTS, CHARS, PLAYABLE, COOLDOWNS, SPEED, LIGHT, CONE_RANGE, CONE_HALF, HEAR_VOICE, WHISPER_RANGE,
-  BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, WEEK_DAYS, DAY_NAMES, DAY_LONG, DIFFICULTY, MINIGAMES, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations, findHides, HIDE_NAMES,
+  BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, WEEK_DAYS, DAY_NAMES, DAY_LONG, DIFFICULTY, MINIGAMES, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations, findHides, HIDE_NAMES, MANDATORS,
 } from '../shared/game.js';
 import { initAudio, sfx, speak, setTension, toggleMusic, toggleTTS, footstep, audioCtx } from './audio.js';
 import { Voice } from './voice.js';
@@ -84,7 +84,8 @@ function onSnap(m) {
   if (m.ph !== S.phase) { S.phase = m.ph; }
   if (m.lay !== undefined && m.lay !== S.layout) setLayout(m.lay);
   S.meter = m.m; S.day = m.day; S.wd = m.wd || 1; S.cr = m.cr || CONE_RANGE; S.flapOn = m.fl; S.wr = m.wr || 0; S.stress = m.st || 0; S.bolo = m.bolo || 0; S.broken = m.br || []; S.chf = m.chf || CONE_HALF; S.ob = m.ob || null; S.ci = m.ci || null; S.dishes = m.dishes; S.smokes = m.sm; S.proj = m.pr; S.cat = m.cat; S.rit = m.rit; S.cage = m.cage; S.ws = m.ws;
-  if (m.tasks) S.tasks = m.tasks;
+  if (m.tasks) S.allTasks = m.tasks;
+  if (S.allTasks) { const tm = myTeam(); S.tasks = S.allTasks.filter((t) => t.team == null || t.team === tm); }
   S.me = m.me || null;
   for (const e of m.ents) {
     const [id, cid, x, y, dir, anim, fl, fa, fp] = e;
@@ -127,7 +128,7 @@ function onEvent(ev) {
         $('#endtext').innerHTML = txt; ev.win ? sfx.win() : sfx.lose();
       }
       else $('#endscreen').classList.add('hidden');
-      if (ev.phase === 'lobby') { S.tasks = []; S.reveal.clear(); }
+      if (ev.phase === 'lobby') { S.tasks = []; S.allTasks = []; S.reveal.clear(); }
       if (ev.phase === 'finale') { sfx.alert(); shake(10); S.godReveal = performance.now() + 4000; eventCard('finale', 'GOD MODE', 'The meter is full. Everyone to Rocky Bro\'s cage: all free players hit the same rune together.', 'E at the cage'); }
       break;
     case 'workshop': if (ev.on) { sfx.workshop(); eventCard('workshop', 'MANDATORY WORKSHOP', `"${escapeHtml(ev.topic || '')}"<br>Type evil while La Baddie faces the board. When she turns around, MASH KEYS: look busy.`, 'everyone attends'); } break;
@@ -148,10 +149,17 @@ function onEvent(ev) {
       S.pods = ev.pods; sfx.workshop();
       const myPod = me ? (ev.pods || []).find((p) => p.includes(me.cid)) || [] : [];
       const podTxt = myPod.map((c) => escapeHtml(CHARS[c].name)).join(' · ');
-      if (ev.monday) eventCard('monday', 'MONDAY TEAM BUILDING', `Your pod: ${podTxt}<br>Sync clap with your pod, then build a spaghetti tower. Low engagement raises office stress.`, 'SPACE = clap');
+      if (ev.monday) eventCard('monday', 'MONDAY KICKOFF', `Your new team: ${podTxt}<br>Sync clap together, then meet your MANDATOR for the week. Low engagement raises office stress.`, 'SPACE = clap');
       else eventCard('checkin', 'MORNING CHECK-IN', `Your pod: ${podTxt}<br>Sit tight and look engaged. It ends when the facilitator leaves.`);
     } break;
     case 'clapcue': { const at = performance.now() + ev.in; clapCue = at; S.clapShow = { at, round: ev.round }; setTimeout(() => flashCard('CLAP! (SPACE)'), ev.in - 120); setTimeout(() => { if (clapCue === at) setTimeout(() => { if (clapCue === at) clapCue = null; }, 1500); }, ev.in); break; }
+    case 'mandators': S.week = Object.assign(S.week || {}, { teams: ev.teams, mand: ev.mand }); break;
+    case 'mandator': {
+      const mine = me && ev.team.includes(me.cid); const M = MANDATORS[ev.cid];
+      if (mine) eventCard(null, 'YOUR MANDATOR THIS WEEK', `<canvas class="mface" width="32" height="32" data-cid="${ev.cid}"></canvas><br><b>${escapeHtml(M.company)}</b><br>Your team only gets ${escapeHtml(M.company)} tasks this week. Friday you pitch to them.`);
+      for (const c of document.querySelectorAll('#evcard canvas.mface')) { const im = new Image(); im.onload = () => { const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 8, 16, 16, 0, 0, 32, 32); }; im.src = `/assets/chars16/${c.dataset.cid}.png`; }
+      break;
+    }
     case 'tbgame': if (ev.game) startMg(ev.game, { kind: 'tb' }, null, { report: (score) => send({ t: 'tb', score }) }); else closeMinigame('server'); break;
     case 'nod': sfx.alert(); flashCard('"...RIGHT?"<br>NOD! (SPACE)'); break;
     case 'onboard': if (ev.on) { sfx.workshop(); eventCard('onboard', 'MONDAY ONBOARDING', `Last week failed, so ${escapeHtml(CHARS[ev.cid] ? CHARS[ev.cid].name : 'a client')} owns your morning (9am-1pm).<br>Nod when they ask "right?"`, 'SPACE = nod'); } break;
@@ -337,6 +345,8 @@ function openNearestMinigame() {
   if (nearSink()) return startMg('dish', { kind: 'dish' }, null);
   if (nearHide()) return send({ t: 'hide' });
 }
+function myTeam() { const me = S.ents.get(S.myEid); const tm = S.week && S.week.teams; return me && tm ? tm.findIndex((p) => p.includes(me.cid)) : -1; }
+function myMandator() { const t = myTeam(); return t >= 0 && S.week.mand ? MANDATORS[S.week.mand[t]] : null; }
 function nearHide() { return HIDES.find((h) => Math.hypot(h.ax - local.x, h.ay - local.y) < 1.4); }
 function startMg(id, open, saved, ext = {}) {
   keys.clear(); initAudio(); if (open.kind !== 'tb' && open.kind !== 'team') send({ t: 'mg', ev: 'open', ...open }); mgKind = open;
@@ -1054,6 +1064,7 @@ function drawHUD(t) {
     const SL = stressLevel(S.stress || 0); $('#stressfill').style.width = (S.stress || 0) + '%'; $('#stresslabel').textContent = STRESS_LEVELS[SL].name; $('#stresswrap').className = 'sl' + SL;
     $('#phase').textContent = { lobby: 'pre-work. wander around.', briefing: 'BRIEFING', work: S.ws ? 'WORKSHOP' : 'WORKDAY', finale: 'FREE ROCKY BRO', end: 'END OF DAY' }[S.phase] || S.phase;
     // tasks
+    { const M = myMandator(); const h = $('#tasks .h'); const txt = M ? `EVIL TASKS · ${M.company}` : 'EVIL TASKS'; if (h.textContent !== txt) h.textContent = txt; }
     const tl = $('#tasklist');
     tl.innerHTML = S.tasks.map((k) => { const pc = Math.round(Math.max(k.p || 0, (mgCache[k.n] && mgCache[k.n].__p) || 0) * 100); return `<div class="task"><span class="c">${escapeHtml(k.client)}:</span> ${escapeHtml(k.text)}<div class="prog"><span>0%</span><div class="bar"><i style="width:${pc}%"></i></div><span>${pc ? pc + '%' : '100%'}</span></div></div>`; }).join('') + (S.phase === 'work' || S.phase === 'finale' ? `<div class="task dish"><span class="c">The Office:</span> Leave a dirty dish in the sink (∞) · pile: ${S.dishes}</div>` : '<div class="task dish">Tasks appear when the workday starts.</div>');
     // powers

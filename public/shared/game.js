@@ -204,6 +204,20 @@ export const MINIGAMES = {
   spaghetti:    { client: 'Monday Team Building', title: 'Spaghetti Tower', st: '*', gain: 0, min: 0, how: 'Press SPACE to drop each layer. Only the overlap stays. 10 layers + marshmallow.' },
   notes:        { client: 'Workshop', title: 'Workshop: Look Busy', st: '*', gain: 0, min: 0, how: 'Her back is turned: type the pink letters of the evil mantra. She turns around: mash any keys to look busy, or she notices.' },
 };
+// Each week: 3 teams of 4 (the 11 playable residents + Potato), each with one MANDATOR (a client) for the whole week.
+// The team only gets that mandator's minigames. (Theater Kids and Back2Work have one game each, so they're not mandators.)
+export const MANDATORS = {
+  baldcap:    { company: 'Big Bald Capital', line: "Big Bald Capital. We put the 'capital' in capitalism. And the 'bald'. Make me richer.", buzz: ['ROI', 'yacht', 'legacy', 'disrupt', 'gold', 'shareholder', 'synergy', 'empire'] },
+  dogmom:     { company: 'Dog Moms Inc.', line: "Dog Moms Inc. Our dogs are our babies. Our babies need a brand. Woof.", buzz: ['fur baby', 'community', 'wellness', 'paw', 'adopt', 'love', 'organic', 'mom'] },
+  paperbros:  { company: 'Paper Bros', line: "Paper Bros. Paper is back, bro. Paper never left. Find us a contact.", buzz: ['paper', 'network', 'contact', 'pipeline', 'B2B', 'scale', 'bro', 'tangible'] },
+  chickenmag: { company: 'Chicken Magazine', line: "Chicken Magazine. The magazine for chickens. Our readers can't read. Grow our readership.", buzz: ['content', 'viral', 'engagement', 'chicken', 'print', 'audience', 'brand', 'feathers'] },
+  plasticgirls: null,
+  plasticgirl:{ company: 'Plastic Girls', line: "Plastic Girls. Plastic is a renewable feeling. Make it furniture.", buzz: ['sustainable', 'plastic', 'aesthetic', 'circular', 'vibe', 'pink', 'design', 'forever'] },
+  seedguy:    { company: 'Seed Guy', line: "Seed Guy. Seeds. Regulated, unregulated, it's a spectrum. Plant my vision.", buzz: ['seed', 'growth', 'regulation', 'organic', 'scale', 'roots', 'harvest', 'regional'] },
+  womanold:   { company: 'Womanhood Inc.', line: "Womanhood Inc. We are women. We are incorporated. Sign here.", buzz: ['empower', 'community', 'leadership', 'women', 'signature', 'legacy', 'circle', 'authentic'] },
+};
+delete MANDATORS.plasticgirls;
+export const TEAM_SIZE = 4;
 export const TASK_POOL = Object.keys(MINIGAMES).filter((k) => !['dish', 'ritual', 'notes', 'spaghetti'].includes(k));
 // server task defs (AI coworkers still 'hold' for dur seconds; humans play the minigame)
 export const TASKS = TASK_POOL.map((id) => ({ id, mg: id, client: MINIGAMES[id].client, text: MINIGAMES[id].title, st: MINIGAMES[id].st, dur: MINIGAMES[id].min * 2, gain: MINIGAMES[id].gain, special: MINIGAMES[id].client === 'Seed Guy' ? 'seed' : undefined }));

@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   MAP_W, MAP_H, AREAS, TABLE_LAYOUTS, TICK_MS, SNAP_EVERY, DAY_SECONDS, SPEED, CONE_RANGE, CONE_HALF, WITNESS_RANGE,
   CATCH_DIST, METER_GOAL, CHARS, PLAYABLE, COOLDOWNS, EVIL_MULT, LINES, TASKS, DISH, HR_QUESTIONS, WORKSHOPS, STARTUPS,
-  CHAT_RANGE, WHISPER_RANGE, MAP_ROWS, WEEK_DAYS, DAY_LONG, GAIN, DIFFICULTY, FLAP_AT, FLAP_LESSONS, ONBOARD_UNTIL, ONBOARD_SPEED, ESCALATE, RAMBLES, findHides, HIDE_NAMES, MINIGAMES, CHARGE, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, blocked, los, astar, findStations, chairs, dirFrom, DIR_VEC, inArea, solidAt,
+  CHAT_RANGE, WHISPER_RANGE, MAP_ROWS, WEEK_DAYS, DAY_LONG, GAIN, DIFFICULTY, FLAP_AT, FLAP_LESSONS, ONBOARD_UNTIL, ONBOARD_SPEED, ESCALATE, RAMBLES, findHides, HIDE_NAMES, MANDATORS, MINIGAMES, CHARGE, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, blocked, los, astar, findStations, chairs, dirFrom, DIR_VEC, inArea, solidAt,
 } from '../public/shared/game.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -33,13 +33,16 @@ export class GameRoom extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       const w = await ctx.storage.get('week');
       if (w) this.week = Object.assign(this.newWeek(), w);
-      if (!this.week.pods) this.week.pods = this.makePods();
+      if (!this.week.pods || !this.week.mand || this.week.pods.length !== this.week.mand.length) { this.week.pods = this.makePods(); this.week.mand = this.pickMandators(); }
       this.reset(true);
     });
   }
 
-  makePods() { const r = [...PLAYABLE, 'batman'].sort(() => Math.random() - 0.5); const pods = []; for (let i = 0; i < r.length; i += 4) pods.push(r.slice(i, i + 4)); if (pods.length > 1 && pods[pods.length - 1].length < 2) pods[pods.length - 2].push(...pods.pop()); return pods; }
-  newWeek(diff, extra = {}) { return { pods: this.makePods(), day: 1, meter: 0, dishes: 0, log: [], diff: diff || (this.week && this.week.diff) || 'medium', stats: {}, num: 1, level: 0, onboarding: false, ...extra }; }
+  // teams of 4: the 11 playable residents + Potato (an NPC, but a teammate). Each team gets its own mandator for the week.
+  makePods() { const r = [...PLAYABLE, 'potato'].sort(() => Math.random() - 0.5); const pods = []; for (let i = 0; i < r.length; i += 4) pods.push(r.slice(i, i + 4)); if (pods.length > 1 && pods[pods.length - 1].length < 2) pods[pods.length - 2].push(...pods.pop()); return pods; }
+  pickMandators() { return Object.keys(MANDATORS).sort(() => Math.random() - 0.5).slice(0, 3); }
+  teamOf(cid) { return this.week.pods.findIndex((p) => p.includes(cid)); }
+  newWeek(diff, extra = {}) { return { pods: this.makePods(), mand: this.pickMandators(), day: 1, meter: 0, dishes: 0, log: [], diff: diff || (this.week && this.week.diff) || 'medium', stats: {}, num: 1, level: 0, onboarding: false, ...extra }; }
   get E() { return ESCALATE(this.week.level || 0); }
   get D() { return DIFFICULTY[this.week.diff] || DIFFICULTY.medium; }
   stat(e, k, v = 1) { if (e.kind !== 'res') return; if (k === 'evil' && e.ctrl === 'ai') this.aiDay = (this.aiDay || 0) + v; const s = (this.week.stats[e.cid] ||= { tasks: 0, evil: 0, dishes: 0, fishbowl: 0, spotted: 0, powers: 0, whispers: 0, workSec: 0, evilSec: 0 }); s[k] = Math.round(((s[k] || 0) + v) * 100) / 100; }
@@ -135,7 +138,7 @@ export class GameRoom extends DurableObject {
   sendRoster() {
     const players = [];
     for (const [cid, c] of this.clients) players.push({ cid, name: c.name, eid: c.eid, char: c.eid ? this.ents.get(c.eid)?.cid : null, ready: !!c.ready });
-    this.broadcast({ t: 'roster', players, host: this.hostCid, autoRoll: this.autoRoll, rollAt: this.rollAt ? Math.max(0, Math.ceil(this.rollAt - this.now)) : 0, phase: this.phase, week: { day: this.week.day, meter: Math.round(this.phase === 'lobby' ? this.week.meter : this.meter), log: this.week.log, diff: this.week.diff, num: this.week.num || 1, level: this.week.level || 0, onboarding: !!this.week.onboarding } });
+    this.broadcast({ t: 'roster', players, host: this.hostCid, autoRoll: this.autoRoll, rollAt: this.rollAt ? Math.max(0, Math.ceil(this.rollAt - this.now)) : 0, phase: this.phase, week: { day: this.week.day, meter: Math.round(this.phase === 'lobby' ? this.week.meter : this.meter), log: this.week.log, diff: this.week.diff, num: this.week.num || 1, level: this.week.level || 0, onboarding: !!this.week.onboarding, teams: this.week.pods, mand: this.week.mand } });
   }
 
   // ---------------------------------------------------------------- messages
@@ -233,14 +236,14 @@ export class GameRoom extends DurableObject {
     this.reset();
     this.rollAt = 0; for (const c of this.clients.values()) c.ready = false;
     this.phase = 'briefing'; this.day = 0;
-    for (let i = 0; i < 5; i++) this.newTask();
+    this.week.pods.forEach((_, ti) => { this.newTask(ti); this.newTask(ti); });
     this.seatPods();
     const monday = this.week.day === 1;
     const host = this.byCid(pick(['wgj', 'labaddie', 'god']));
     this.teleport(host, 12.5, 43.6); host.dir = 0; host.ai = { s: 'hold', t: this.now + 999 };
     this.checkin = { monday, host: host.id, step: 0, t0: this.now, next: this.now + 2.5, claps: new Map(), round: 0, tb: new Map(), bump: 0 };
     this.phaseUntil = this.now + (monday ? 62 : 13);
-    this.toast(`${DAY_LONG[this.week.day - 1].toUpperCase()} (day ${this.week.day}/${WEEK_DAYS}). ${monday ? 'Monday TEAM-BUILDING CHECK-IN with your pod (one hour).' : 'Morning check-in with your pod.'} Evil meter at ${Math.floor(this.meter)}%.${this.week.day === WEEK_DAYS ? ' FRIDAY. LAST CHANCE TO FREE ROCKY BRO.' : ''}`, 'big');
+    this.toast(`${DAY_LONG[this.week.day - 1].toUpperCase()} (day ${this.week.day}/${WEEK_DAYS}). ${monday ? 'MONDAY KICKOFF: new teams, quick team building, then meet your mandator.' : this.week.day === 4 ? 'Morning check-in. THURSDAY = PITCH PREP: tomorrow every team pitches to its mandator.' : this.week.day === WEEK_DAYS ? 'Morning check-in. PITCH DAY.' : 'Morning check-in with your team.'} Evil meter at ${Math.floor(this.meter)}%.${this.week.day === WEEK_DAYS ? ' FRIDAY. LAST CHANCE TO FREE ROCKY BRO.' : ''}`, 'big');
     this.ev({ k: 'phase', phase: 'briefing', layout: this.layout });
     this.ev({ k: 'checkin', on: true, monday, pods: this.week.pods });
     this.sendRoster();
@@ -277,8 +280,8 @@ export class GameRoom extends DurableObject {
       else if (c.step === 2 && this.now > c.next) { this.say(host, 'Love that. Go be leaders.'); host.ai = { s: 'investigate', to: { x: 12.5, y: 40.5 }, path: null, t: this.now + 10 }; c.step = 3; }
       return;
     }
-    // MONDAY: one hour of team building. 1) synchronized clap x3  2) spaghetti tower
-    if (c.step === 0 && this.now > c.next) { this.say(host, "Welcome to Monday! Team building hour. First: the SYNC CLAP. Everyone in your pod claps at EXACTLY the same time.", 'shout'); c.step = 1; c.next = this.now + 5; }
+    // MONDAY: kickoff. 1) one quick team-building game (sync clap x3 with your new team)  2) the mandators reveal themselves
+    if (c.step === 0 && this.now > c.next) { this.say(host, "Welcome to the week! New teams. Quick team building: the SYNC CLAP. Everyone on your team claps at EXACTLY the same time.", 'shout'); c.step = 1; c.next = this.now + 5; }
     else if (c.step === 1 && this.now > c.next) {
       if (c.round >= 3) { c.step = 2; c.next = this.now + 2; return; }
       c.round++; c.claps = new Map(); c.clapAt = this.now + 3;
@@ -288,22 +291,24 @@ export class GameRoom extends DurableObject {
       this.pending.push({ at: c.clapAt + 1.3, fn: () => { if (this.checkin) { this.scoreClap(); this.checkin.scored = this.checkin.round; } } });
       c.next = this.now + 5;
     }
-    else if (c.step === 2 && this.now > c.next) {
-      this.say(host, 'Now: SPAGHETTI TOWER. Tallest tower per pod wins. Marshmallow on top. Collaborate!', 'shout');
-      this.ev({ k: 'tbgame', game: 'spaghetti' }); c.tbUntil = this.now + 28;
-      for (const e of this.ents.values()) if (e.kind === 'res' && e.ctrl === 'ai') c.tb.set(e.id, 2 + ((Math.random() * 6) | 0));
-      c.step = 3;
+    else if (c.step === 2 && this.now > c.next) {   // the mandators walk in and pitch themselves to their team
+      this.say(host, "And now... meet your MANDATORS for the week!", 'shout');
+      c.mand = this.week.mand.map((cid, i) => { const m = this.byCid(cid); if (m) { m.mandHome = { x: m.x, y: m.y }; this.teleport(m, 5.5 + i * 3, 45); m.dir = 0; m.ai = { s: 'hold', t: this.now + 999 }; } return m ? m.id : null; });
+      this.ev({ k: 'mandators', teams: this.week.pods, mand: this.week.mand });
+      c.step = 3; c.mi = 0; c.next = this.now + 2.5;
     }
-    else if (c.step === 3 && this.now > c.tbUntil) {
-      this.ev({ k: 'tbgame', game: null });
-      const res = this.week.pods.map((pod, i) => { const hs = pod.map((cid) => { const e = this.byCid(cid); return c.tb.has(e.id) ? c.tb.get(e.id) : (e.ctrl === 'human' ? -1 : 0); }); return { i, h: hs.filter((v) => v > 0).reduce((a, b) => a + b, 0), lazy: hs.filter((v) => v < 0).length }; });
-      for (const r of res) { c.bump += r.lazy * 9; }
-      const best = res.slice().sort((a, b) => b.h - a.h)[0];
-      this.toast(`Spaghetti towers: ${res.map((r) => `Pod ${r.i + 1}: ${r.h} layers`).join(' · ')}. Pod ${best.i + 1} wins. They get nothing.`, 'info');
-      if (c.bump > 0) { this.toast(`The facilitators are CONCERNED about your commitment to team building. (office stress +${c.bump})`, 'warn'); this.bumpStress(c.bump); this.say(host, "I'm noticing some... low engagement.", 'shout'); }
-      else this.say(host, 'Beautiful synergy. Truly. Go forth.');
-      host.ai = { s: 'investigate', to: { x: 12.5, y: 40.5 }, path: null, t: this.now + 10 };
-      c.step = 4; this.phaseUntil = Math.min(this.phaseUntil, this.now + 3);
+    else if (c.step === 3 && this.now > c.next) {
+      if (c.mi < this.week.mand.length) {
+        const cid = this.week.mand[c.mi], m = this.byCid(cid);
+        if (m) this.say(m, MANDATORS[cid].line, 'shout');
+        this.ev({ k: 'mandator', i: c.mi, cid, team: this.week.pods[c.mi] });
+        c.mi++; c.next = this.now + 5.5;
+      } else {
+        this.say(host, 'Beautiful. Go forth and serve your mandator.');
+        for (const id of c.mand) { const m = this.ents.get(id); if (m) { m.ai = { s: 'idle', t: 0 }; if (m.mandHome) this.teleport(m, m.mandHome.x, m.mandHome.y); } }
+        host.ai = { s: 'investigate', to: { x: 12.5, y: 40.5 }, path: null, t: this.now + 10 };
+        c.step = 4; this.phaseUntil = Math.min(this.phaseUntil, this.now + 2);
+      }
     }
   }
 
@@ -327,13 +332,15 @@ export class GameRoom extends DurableObject {
 
   teleport(e, x, y) { e.x = x; e.y = y; e.fp++; e.ai.path = null; }
 
-  newTask() {
-    const active = new Set(this.tasks.map((t) => t.def.id));
-    const pool = TASKS.filter((t) => !active.has(t.id));
-    const def = pick(pool); if (!def) return;
+  newTask(team) {
+    if (team == null || !this.week.mand || !this.week.mand[team]) return;
+    const company = MANDATORS[this.week.mand[team]].company;
+    const mine = TASKS.filter((t) => t.client === company); if (!mine.length) return;
+    const active = new Set(this.tasks.filter((t) => t.team === team).map((t) => t.def.id));
+    const def = pick(mine.filter((t) => !active.has(t.id))) || pick(mine);
     const sts = this.stations.filter((s) => s.type === def.st && !this.tasks.some((t) => t.st === s));
     const st = pick(sts); if (!st) return;
-    this.tasks.push({ n: ++this.taskSeq, def, st, prog: 0 }); this.tasksDirty = true;
+    this.tasks.push({ n: ++this.taskSeq, def, st, prog: 0, team }); this.tasksDirty = true;
   }
 
   // ---------------------------------------------------------------- main loop
@@ -436,7 +443,7 @@ export class GameRoom extends DurableObject {
     if (this.phase !== 'work' && this.phase !== 'finale') return false;
     // nearest active task station within reach
     let best = null, bd = 1.35;
-    for (const t of this.tasks) { const d = Math.hypot(e.x - t.st.x, e.y - t.st.y); if (d < bd) { bd = d; best = t; } }
+    for (const t of this.tasks) { if (t.team !== this.teamOf(e.cid)) continue; const d = Math.hypot(e.x - t.st.x, e.y - t.st.y); if (d < bd) { bd = d; best = t; } }
     if (!best) {
       // dishes: any sink
       for (const s of this.stations) if (s.type === 'S' && Math.hypot(e.x - s.x, e.y - s.y) < 1.35) {
@@ -464,7 +471,7 @@ export class GameRoom extends DurableObject {
     if (t.def.special === 'seed') { this.seedSabotagedUntil = this.now + 75; const sg = this.byCid('seedguy'); if (sg) { this.say(sg, 'MY SEEDS!!'); sg.stunUntil = this.now + 6; } }
     if (t.def.noisy) { const f = this.nearestFac(t.st); if (f) { this.investigate(f, t.st); this.say(f, 'Is someone microwaving FISH?'); } }
     if (t.def.id === 'stapler') { const g = this.byCid('god'); if (g) this.say(g, 'Who touched my stapler.'); }
-    this.pending.push({ at: this.now + rnd(2, 6), fn: () => this.newTask() });
+    this.pending.push({ at: this.now + rnd(2, 6), fn: () => this.newTask(t.team) });
   }
 
   docBuff(e) {
@@ -490,6 +497,7 @@ export class GameRoom extends DurableObject {
       if (m.kind === 'task') {
         const t = this.tasks.find((x) => x.n === m.n);
         if (!t || Math.hypot(e.x - t.st.sx, e.y - t.st.sy) > 1.9) return deny('too far');
+        if (t.team !== this.teamOf(e.cid)) return deny('not your team');
         if (this.isBroken(t.st)) return deny('broken');
         e.inMg = { kind: 'task', n: t.n, mg: t.def.mg, st: t.st, t0: this.now }; return;
       }
@@ -1470,7 +1478,8 @@ export class GameRoom extends DurableObject {
       const s = pick(this.stations.filter((q) => q.type === 'S'));
       e.ai = { s: 'task', n: 0, st: s, t: this.now + 12 }; this.goto(e, { x: s.sx, y: s.sy }); return;
     }
-    const free = this.tasks.filter((t) => ![...this.ents.values()].some((o) => o !== e && o.kind === 'res' && o.ai.s === 'task' && o.ai.n === t.n));
+    const myTeam = this.teamOf(e.cid);
+    const free = this.tasks.filter((t) => t.team === myTeam && ![...this.ents.values()].some((o) => o !== e && o.kind === 'res' && o.ai.s === 'task' && o.ai.n === t.n));
     if (free.length && Math.random() < 0.7) {
       const t = free.sort((p, q) => dist(p.st, e) - dist(q.st, e))[Math.random() < 0.7 ? 0 : (free.length - 1)];
       e.ai = { s: 'task', n: t.n, t: this.now + 40 }; this.goto(e, { x: t.st.sx, y: t.st.sy });
@@ -1589,7 +1598,7 @@ export class GameRoom extends DurableObject {
       ws: this.workshop ? { topic: this.workshop.topic, facing: this.workshop.facing, warn: this.workshop.warn, left: Math.round(this.workshop.until - this.now) } : null,
       ev: this.events, lay: this.layout,
     };
-    if (this.tasksDirty || this.tick % 40 === 0) { snap.tasks = this.tasks.map((t) => ({ n: t.n, mg: t.def.mg, text: t.def.text, client: t.def.client, st: t.def.st, x: t.st.x, y: t.st.y, sx: t.st.sx, sy: t.st.sy, p: Math.round((t.prog / t.def.dur) * 100) / 100 })); this.tasksDirty = false; }
+    if (this.tasksDirty || this.tick % 40 === 0) { snap.tasks = this.tasks.map((t) => ({ n: t.n, team: t.team, mg: t.def.mg, text: t.def.text, client: t.def.client, st: t.def.st, x: t.st.x, y: t.st.y, sx: t.st.sx, sy: t.st.sy, p: Math.round((t.prog / t.def.dur) * 100) / 100 })); this.tasksDirty = false; }
     const base = JSON.stringify(snap);
     this.events = [];
     for (const [cid, c] of this.clients) {
