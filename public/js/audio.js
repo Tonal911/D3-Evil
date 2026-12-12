@@ -52,6 +52,12 @@ export const sfx = {
   heartbeat(v) { tone(60, 0.12, 'sine', 0.35 * v); tone(55, 0.12, 'sine', 0.3 * v, 0.18); },
   workshop() { [392, 392, 523, 659].forEach((f, i) => tone(f, 0.15, 'square', 0.15, i * 0.15)); },
   win() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.2, 'square', 0.18, i * 0.15)); },
+  open() { tone(520, 0.06, 'square', 0.1); tone(780, 0.09, 'square', 0.1, 0.05); },          // minigame opens
+  close() { tone(600, 0.12, 'triangle', 0.12, 0, 0.5); noise(0.1, 0.05, 0, 2500); },         // bail / look busy
+  ui() { tone(1100, 0.03, 'square', 0.07); },                                              // button click
+  card() { noise(0.18, 0.06, 0, 1800); tone(330, 0.1, 'triangle', 0.12); tone(495, 0.14, 'triangle', 0.12, 0.08); },
+  danger() { tone(180, 0.2, 'sawtooth', 0.12, 0, 1.4); tone(185, 0.2, 'sawtooth', 0.1, 0.02, 1.4); },  // facilitator close while you're mid-evil
+  ready() { tone(660, 0.07, 'square', 0.1); tone(990, 0.12, 'square', 0.1, 0.07); },
   lose() { [392, 349, 311, 262].forEach((f, i) => tone(f, 0.35, 'triangle', 0.18, i * 0.3)); },
 };
 

@@ -24,9 +24,9 @@ export function closeMinigame(reason = 'bail') {
   removeEventListener('keydown', c.kd, true); removeEventListener('keyup', c.ku, true);
   $('#mg').classList.remove('open', 'danger');
   $('#mg .mgroot').innerHTML = '';
-  if (reason === 'bail' && c.opts.onClose) c.opts.onClose(c.lastState);
+  if (reason === 'bail') { sfx.close(); if (c.opts.onClose) c.opts.onClose(c.lastState); }
 }
-export function setDanger(on) { const m = $('#mg'); if (m) m.classList.toggle('danger', !!on); }
+export function setDanger(on) { const m = $('#mg'); if (!m) return; if (on && current && !m.classList.contains('danger')) sfx.danger(); m.classList.toggle('danger', !!on); }
 
 export async function mountMinigame(id, opts) {
   closeMinigame('replace');
@@ -41,7 +41,7 @@ export async function mountMinigame(id, opts) {
   box.querySelector('.mgsay').textContent = '';
   box.querySelector('.mgbar i').style.width = Math.round(((opts.saved && opts.saved.__p) || 0) * 100) + '%';
   const root = box.querySelector('.mgroot'); root.innerHTML = '';
-  box.classList.add('open');
+  box.classList.add('open'); if (!opts.noIntro) sfx.open();
   const subs = new Set();
   const cur = { id, opts, inst: null, lastState: opts.saved || null, finished: false };
   current = cur;

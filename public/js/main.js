@@ -292,8 +292,8 @@ function renderLobbyBar(isHost, hostP, wk) {
     + `<span class="rd">${rdy}/${players.length} ready</span>`
     + (isHost ? `<button id="lbstart" class="go" ${S.phase !== 'lobby' ? 'disabled' : ''}>START ${next}</button><button id="lbauto" class="${S.autoRoll ? 'on' : ''}" title="Start automatically when everyone is ready">AUTO-START ${S.autoRoll ? 'ON' : 'OFF'}</button>`
       : `<span class="who">host: ${hostP ? escapeHtml(hostP.name) : '?'}${S.autoRoll ? ' · starts when everyone is ready' : ''}</span>`);
-  $('#lbready').onclick = () => { initAudio(); send({ t: 'ready', v: !iamReady }); };
-  if (isHost) { $('#lbstart').onclick = () => { initAudio(); send({ t: 'start' }); }; $('#lbauto').onclick = () => send({ t: 'autoroll', v: !S.autoRoll }); }
+  $('#lbready').onclick = () => { initAudio(); if (!iamReady) sfx.ready(); else sfx.ui(); send({ t: 'ready', v: !iamReady }); };
+  if (isHost) { $('#lbstart').onclick = () => { initAudio(); send({ t: 'start' }); }; $('#lbauto').onclick = () => { sfx.ui(); send({ t: 'autoroll', v: !S.autoRoll }); }; }
 }
 function saveName() { const n = $('#name').value.trim() || 'evil resident'; S.name = n; localStorage.setItem('d3name', n); send({ t: 'hello', name: n }); }
 $('#name').value = S.name;
@@ -415,7 +415,7 @@ function showTutorial() {
   if ($('#tut')) return;
   let i = 0; const d = document.createElement('div'); d.id = 'tut'; document.body.appendChild(d);
   const draw = () => { d.innerHTML = `<div class="panel"><div class="st">${i + 1}/${TUT.length}</div><div class="t">${TUT[i][0]}</div><div class="b">${TUT[i][1]}</div><button>${i < TUT.length - 1 ? 'NEXT (SPACE)' : 'GOT IT. LET\'S BE EVIL.'}</button></div>`; d.querySelector('button').onclick = next; };
-  const next = () => { i++; if (i >= TUT.length) { d.remove(); localStorage.setItem('d3tut', '1'); window.removeEventListener('keydown', kd, true); } else draw(); };
+  const next = () => { sfx.ui(); i++; if (i >= TUT.length) { d.remove(); localStorage.setItem('d3tut', '1'); window.removeEventListener('keydown', kd, true); } else draw(); };
   const kd = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); next(); } };
   window.addEventListener('keydown', kd, true); draw();
 }
@@ -426,7 +426,7 @@ function showTutorial() {
 const seen = new Set(JSON.parse(localStorage.getItem('d3seen') || '[]'));
 let cardTimer = 0, cardFade = 0;
 function eventCard(key, title, body = '', hint = '') {
-  const first = key && !seen.has(key);
+  const first = key && !seen.has(key); sfx.card();
   if (first) { seen.add(key); localStorage.setItem('d3seen', JSON.stringify([...seen])); }
   const c = $('#evcard');
   c.className = first ? 'first' : '';
