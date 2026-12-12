@@ -1,5 +1,5 @@
 // Synthesized SFX, a tiny chiptune loop, a stress heartbeat, and text-to-speech one-liners.
-let ac = null, master = null, musicGain = null, musicOn = true, ttsOn = true, musicTimer = null;
+let ac = null, master = null, musicGain = null, musicOn = true, ttsOn = false, musicTimer = null;  // voices off by default (N toggles)
 export function initAudio() {
   if (ac) return;
   ac = new (window.AudioContext || window.webkitAudioContext)();
