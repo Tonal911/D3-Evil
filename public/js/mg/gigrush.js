@@ -46,7 +46,7 @@ export default {
       if (L.s === 'idle') return;
       if (L.s === 'prep') { L.flash = now; L.t = Math.max(0, L.t - 0.35); api.mistake(['FOOD IS RAW', 'DOG NOT DONE', 'NO RIDER YET'][i]); api.say('Patience is a soft skill. Soft skills are not billable.'); return; }
       // ready: served!
-      got++; api.sfx.pop(); wx = wx; face = i; floats.push({ x: LX(i) + LW / 2, t: now, s: PAY[(got + i) % PAY.length] });
+      got++; api.sfx.pop(); wx = wx; face = i; floats.push({ x: LX(i) + LW / 2 + (i === 2 ? -80 : 80), t: now, s: PAY[(got + i) % PAY.length] });
       api.progress(got / NEED, { got, who });
       next(L, 0.35 + R() * 0.9);
       if (got === 3) api.say("Three apps, zero benefits. That's called freedom.");
@@ -131,7 +131,7 @@ export default {
       if (justServed && !moving) spr(meTalk, 0, 0, wx - 8, 300, 4); else spr(me, col, row, wx - 8, 300, 4);
       rect(wx - 12, 284, 72, 12, '#1c1828'); T(ex, wx + 24, 290, 6, '#ffd84a');
       floats = floats.filter((f) => now - f.t < 900);
-      for (const f of floats) { const k = (now - f.t) / 900; T(f.s, f.x, 250 - k * 50, 10, '#2e9e4a'); }
+      for (const f of floats) { const k = (now - f.t) / 900; T(f.s, f.x, 318 - k * 30, 10, '#7cf29b'); }
       raf = requestAnimationFrame(draw);
     };
     c.__st = () => ({ got, lanes: lanes.map((L) => L.s), NEED });

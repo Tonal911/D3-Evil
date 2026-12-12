@@ -210,6 +210,12 @@ export const MINIGAMES = {
   seedsmuggle:  { client: 'Seed Guy', title: 'Smuggle Seeds Past Customs', st: 'V', gain: 4, min: 6, how: 'Press SPACE (or click) to drop a seed packet into the box below Seed Guy. Only while the customs officer looks AWAY. 5 packets.' },
   chickenshoot: { client: 'Chicken Magazine', title: 'Cover Shoot', st: 'V', gain: 4, min: 6, how: 'Aim the camera with the mouse. Click (or SPACE) the instant the chicken strikes a POSE. Not while it struts. 3 good shots.' },
   headline:     { client: 'Chicken Magazine', title: 'Write the Headline', st: 'd', gain: 4, min: 6, how: 'Watch what each chicken craves, then click the picture-words in the same order, left to right. Chickens can\'t read. They can feel.' },
+  linkedin:   { client: 'Back2Work', title: 'Rewrite Their LinkedIn', st: 'd', gain: 4, min: 6, how: 'Their old job has a skill icon. Click the rebrand card with the SAME icon (or press 1-3) before the recruiter scrolls past. 4 workers.' },
+  gigrush:    { client: 'Back2Work', title: 'Gig Rush', st: 'd', gain: 4, min: 6, how: 'Three gig apps at once. When a lane turns green, press its arrow (LEFT / DOWN / RIGHT) or click it. Not before: the food is still cooking. 9 gigs.' },
+  titleslots: { client: 'Back2Work', title: 'Job Title Slot Machine', st: 'V', gain: 4, min: 6, how: 'Press SPACE to stop each reel on the picture the worker asked for. Wrong picture: that reel spins again. 3 titles.' },
+  hitmark:    { client: 'Theater Kids', title: 'Hit Your Mark', st: 'H', gain: 4, min: 6, how: 'Click a kid, then click their matching coloured mark (or move them with the ARROWS, SPACE swaps kid). Both on their marks before the spotlight. 3 scenes.' },
+  jazzhands:  { client: 'Theater Kids', title: 'Jazz Hands', st: 'V', gain: 4, min: 6, how: 'Arrows fall to the stage line. Press that ARROW key as it hits the line. Miss one and the bar starts over. 4 bars.' },
+  costume:    { client: 'Theater Kids', title: 'Quick Costume Change', st: 'B', gain: 4, min: 6, how: "Dress the kid like the director's card: click the matching hat, cape and mask on the rack (or press 1-9) before the curtain rises. 3 shows." },
   sabotage:     { client: 'The Office', title: 'Office Sabotage', st: '*', gain: 0, min: 2, how: 'Anyone can do it. Punch in the arrow sequence FAST to wreck it. It adds evil, and the office reacts.' },
   stapler:      { client: 'God', title: "Steal God's Stapler", st: 'G', gain: 9, min: 6, how: "Reach toward the stapler. Only grab (SPACE) while God's hand is lifted. Pull back without touching anything." },
   // special-purpose
@@ -219,7 +225,7 @@ export const MINIGAMES = {
   notes:        { client: 'Workshop', title: 'Workshop: Look Busy', st: '*', gain: 0, min: 0, how: 'Her back is turned: type the pink letters of the evil mantra. She turns around: mash any keys to look busy, or she notices.' },
 };
 // Each week: 3 teams of 4 (the 11 playable residents + Potato), each with one MANDATOR (a client) for the whole week.
-// The team only gets that mandator's minigames. (Theater Kids have one game, so they're not a mandator.)
+// The team only gets that mandator's minigames (plus the Stakeholder Interview, which every mandator has).
 export const MANDATORS = {
   baldcap:    { company: 'Big Bald Capital', line: "Big Bald Capital. We put the 'capital' in capitalism. And the 'bald'. Make me richer.", buzz: ['ROI', 'yacht', 'legacy', 'disrupt', 'gold', 'shareholder', 'synergy', 'empire'] },
   dogmom:     { company: 'Dog Moms Inc.', line: "Dog Moms Inc. Our dogs are our babies. Our babies need a brand. Woof.", buzz: ['fur baby', 'community', 'wellness', 'paw', 'adopt', 'love', 'organic', 'mom'] },
@@ -229,6 +235,7 @@ export const MANDATORS = {
   plasticgirl:{ company: 'Plastic Girls', line: "Plastic Girls. Plastic is a renewable feeling. Make it furniture.", buzz: ['sustainable', 'plastic', 'aesthetic', 'circular', 'vibe', 'pink', 'design', 'forever'] },
   seedguy:    { company: 'Seed Guy', line: "Seed Guy. Seeds. Regulated, unregulated, it's a spectrum. Plant my vision.", buzz: ['seed', 'growth', 'regulation', 'organic', 'scale', 'roots', 'harvest', 'regional'] },
   back2work:  { company: 'Back2Work', line: "Back2Work. Your decades of expertise are now... content. Reskill them. Keep them on the call.", buzz: ['reskill', 'gig', 'upskill', 'hustle', 'pivot', 'talent', 'remote', 'agile'] },
+  theater1:   { company: 'Theater Kids', line: "Theater Kids. We're SO not a brand. We're a MOVEMENT. With merch.", buzz: ['authentic', 'movement', 'storytelling', 'drama', 'Gen Z', 'immersive', 'jazz hands', 'merch'] },
   womanold:   { company: 'Womanhood Inc.', line: "Womanhood Inc. We are women. We are incorporated. Sign here.", buzz: ['empower', 'community', 'leadership', 'women', 'signature', 'legacy', 'circle', 'authentic'] },
 };
 delete MANDATORS.plasticgirls;
