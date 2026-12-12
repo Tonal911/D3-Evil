@@ -28,6 +28,7 @@ const BRIEFS = [
   ['Sad girl LinkedIn energy.', ['sad', 'linkedin']], ['Y2K Broadway. Jazz hands, dial-up.', ['y2k', 'broadway']],
 ];
 const STEPS = ['IMAGE', 'SLOGAN', 'FONT'];
+const VIBE = { sad: 'SAD', pop: 'POP', broadway: 'BROADWAY', linkedin: 'LINKEDIN', spooky: 'SPOOKY', cottage: 'COTTAGE', y2k: 'Y2K' };
 const LINES = ['We are SO not a brand. Make us a brand.', 'Think Hamilton, but it sells oat milk.', 'Our last ad was a feeling. We need a thing.',
   'Can it be giving? Like, giving GIVING?', 'We workshopped this for 9 hours. Vibes only.', 'Our tagline is a jazz square.'];
 const WRONG = ['That is NOT the vibe. That is A vibe.', 'Too literal. Can you un-literal it?', 'Hmm. It reads... community theater.', 'No. But keep that energy. Elsewhere.'];
@@ -53,7 +54,7 @@ export default {
       opts = shuffle([good, ...bad]); crossed = new Set(); sel = 0;
     };
     const spawn = (now) => { sp = { x: 40 + R() * 560, y: 80 + R() * 300, t0: now + 120, life: st.ad ? 950 : 1150 }; };
-    const enter = () => { if (st.step < 3) newOpts(); else { hits = 0; sp = null; say(MORE); } };
+    const enter = () => { if (st.step < 3) { newOpts(); if (st.step === 0 && brief()) api.say(`"${brief()[0]}" ${LINES[(line++) % LINES.length]}`); } else { hits = 0; sp = null; say(MORE); } };
     const pick = (i) => {
       if (finished || st.step > 2 || crossed.has(i) || !opts[i]) return;
       if (brief()[1].includes(opts[i])) { st.ch[st.step] = opts[i]; st.step++; api.sfx.pop(); flashOk = performance.now(); enter(); prog(); }
@@ -100,29 +101,29 @@ export default {
       g.fillStyle = '#2b2640'; g.fillRect(0, 0, 640, 400);
       for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#8b2b4f' : '#a8325d'; g.fillRect(i * 40, 0, 40, 64); }
       box(10, 6, 620, 56, P.w);
-      T('BRIEF:', 22, 30, 10, P.p, 'left', 'Press Start 2P'); T(`AD ${Math.min(st.ad + 1, 2)}/2`, 618, 30, 10, P.n, 'right', 'Press Start 2P');
-      T(brief() ? brief()[1] && BRIEFS[st.briefs[Math.min(st.ad, 1)]][0] : '', 22, 54, 28, P.k);
+      T('VIBE', 22, 40, 10, P.p, 'left', 'Press Start 2P'); T(`AD ${Math.min(st.ad + 1, 2)}/2`, 618, 40, 10, P.n, 'right', 'Press Start 2P');
+      { const vb = BRIEFS[st.briefs[Math.min(st.ad, 1)]][1];
+        vb.forEach((tag, k) => { const x = 82 + k * 250; box(x, 8, 48, 50, '#c8bfe0'); icon(tag, x + 4, 13, 4); T(VIBE[tag], x + 58, 44, 16, P.k, 'left', 'Press Start 2P'); });
+        T('+', 312, 44, 20, P.p, 'center', 'Press Start 2P'); }
       // poster
       box(20, 76, 210, 314, now - flashOk < 200 ? P.y : P.c);
       const pb = BRIEFS[st.briefs[Math.min(st.ad, 1)]];
-      if (st.ch[0]) icon(st.ch[0], 55, 96, 14); else { g.fillStyle = '#d9cfba'; g.fillRect(55, 96, 140, 140); T('IMAGE?', 125, 172, 24, P.n, 'center'); }
-      if (st.ch[1]) styled(st.ch[2] || 'linkedin', OPT[st.ch[1]][1], 125, 276, st.ch[2] ? 22 : 18, 190); else T('SLOGAN?', 125, 290, 24, P.n, 'center');
+      if (st.ch[0]) { g.fillStyle = '#c8bfe0'; g.fillRect(55, 96, 140, 140); icon(st.ch[0], 55, 96, 14); } else { g.fillStyle = '#d9cfba'; g.fillRect(55, 96, 140, 140); T('?', 125, 186, 48, P.n, 'center', 'Press Start 2P'); }
+      if (st.ch[1]) styled(st.ch[2] || 'linkedin', OPT[st.ch[1]][1], 125, 276, st.ch[2] ? 22 : 18, 190); else { g.fillStyle = '#d9cfba'; g.fillRect(40, 258, 170, 50); T('?', 125, 300, 28, P.n, 'center', 'Press Start 2P'); }
       T('THEATER KIDS(TM)', 125, 378, 8, P.n, 'center', 'Press Start 2P');
       if (st.step < 3 && !finished) {
-        T(`${st.step + 1}/3  PICK THE ${STEPS[st.step]}`, 250, 98, 12, P.y, 'left', 'Press Start 2P');
+        T(`${STEPS[st.step]}`, 250, 98, 12, P.y, 'left', 'Press Start 2P'); for (let k = 0; k < 3; k++) { g.fillStyle = k < st.step ? P.g : k === st.step ? P.y : '#4a4460'; g.fillRect(560 + k * 22, 86, 16, 12); }
         opts.forEach((tag, i) => {
           const y = 110 + i * 92, x = 250;
           box(x, y, 370, 80, crossed.has(i) ? '#6a6478' : sel === i ? P.t : P.w, sel === i ? P.p : P.k);
           T(String(i + 1), x + 22, y + 50, 16, P.k, 'center', 'Press Start 2P');
-          if (st.step === 0) { icon(tag, x + 44, y + 10, 6); T(OPT[tag][0], x + 120, y + 50, 30, P.k); }
+          if (st.step === 0) { g.fillStyle = P.k; g.fillRect(x + 142, y + 6, 76, 68); g.fillStyle = '#c8bfe0'; g.fillRect(x + 146, y + 10, 68, 60); icon(tag, x + 150, y + 10, 6); }
           else if (st.step === 1) styled('linkedin', OPT[tag][1], x + 200, y + 46, 20, 300);
-          else { styled(tag, 'Aa Bb Cc', x + 130, y + 52, 26, 200); T(OPT[tag][2], x + 360, y + 48, 24, P.k, 'right'); }
+          else styled(tag, 'Aa Bb Cc', x + 200, y + 52, 30, 300);
           if (crossed.has(i)) { g.fillStyle = P.r; for (let d = 0; d < 360; d += 6) g.fillRect(x + 6 + d, y + 10 + d * 60 / 360, 8, 6); }
         });
-        T('1 2 3  /  UP DOWN + ENTER  /  CLICK', 435, 392, 8, P.c, 'center', 'Press Start 2P');
       } else if (!finished) {
         T('MAKE IT MORE SPARKLE!', 250, 98, 12, P.y, 'left', 'Press Start 2P');
-        T('click each sparkle before it fades', 250, 124, 24, P.t);
         for (let i = 0; i < 5; i++) star(270 + i * 34, 160, 10, i < hits ? P.y : '#4a4460');
         if (!sp) spawn(now);
         else if (now > sp.t0) {
@@ -134,7 +135,7 @@ export default {
       raf = requestAnimationFrame(draw);
     };
     c.__st = () => ({ st, opts, sp, hits, tags: brief() && brief()[1] });
-    say(LINES); enter();
+    enter();
     raf = requestAnimationFrame(draw);
     return { destroy() { cancelAnimationFrame(raf); off(); c.removeEventListener('mousedown', click); } };
   },

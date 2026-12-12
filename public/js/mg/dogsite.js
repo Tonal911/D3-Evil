@@ -7,22 +7,30 @@ export default {
     const wrap = el('div', `position:absolute;inset:0;background:#9fe8e0;font-family:${V}`);
     const placed = new Set((api.saved && api.saved.placed) || []);
     const ITEMS = {
-      logo: { lab: 'DOG MOMS', css: `background:#f45f8c;color:#fbf6ea;font:10px ${P};width:130px;height:40px`, slot: [200, 56, 150, 52] },
-      photo: { lab: '', css: 'background:#6e9ef0;width:110px;height:80px', slot: [200, 130, 260, 130] },
-      adopt: { lab: 'ADOPT', css: `background:#ffd84a;color:#1c1828;font:12px ${P};width:90px;height:34px`, slot: [480, 280, 120, 50] },
+      nav: { lab: 'HOME  DOGS  ABOUT', css: `background:#1c1828;color:#9fe8e0;font:7px ${P};width:130px;height:28px`, slot: [372, 58, 236, 40], src: 50 },
+      logo: { lab: 'DOG MOMS', css: `background:#f45f8c;color:#fbf6ea;font:10px ${P};width:130px;height:40px`, slot: [200, 54, 150, 50], src: 94 },
+      photo: { lab: '', css: 'background:#6e9ef0;width:110px;height:80px', slot: [200, 122, 260, 140], src: 150 },
+      paw: { lab: '', css: 'background:#fbf6ea;width:64px;height:60px', slot: [480, 130, 120, 110], src: 246 },
+      adopt: { lab: 'ADOPT', css: `background:#ffd84a;color:#1c1828;font:12px ${P};width:90px;height:34px`, slot: [480, 280, 120, 50], src: 324 },
     };
     el('div', `position:absolute;left:180px;top:20px;width:444px;height:360px;background:#fbf6ea;border:4px solid #1c1828;box-shadow:6px 6px 0 #1c1828`, '', wrap);
     el('div', `position:absolute;left:184px;top:24px;width:444px;height:22px;background:#1c1828;color:#f4ecd8;font:8px ${P};line-height:22px;padding-left:8px;box-sizing:border-box`, 'dogmoms.biz/HOME', wrap);
-    el('div', `position:absolute;left:200px;top:280px;width:250px;font:18px ${V};color:#1c1828`, 'Welcome to Dog Moms! We are moms. Of dogs. Not of people. Please stop asking.', wrap);
-    el('div', `position:absolute;left:14px;top:20px;width:150px;font:8px ${P};color:#1c1828;line-height:1.6`, 'DRAG INTO THE SLOTS', wrap);
+    el('div', `position:absolute;left:200px;top:278px;width:250px;font:18px ${V};color:#1c1828`, 'Welcome to Dog Moms! We are moms. Of dogs. Not of people. Please stop asking.', wrap);
+    el('div', `position:absolute;left:14px;top:22px;width:160px;font:8px ${P};color:#1c1828;line-height:1.6`, '', wrap).innerHTML = 'DRAG &#9654; BOXES';
     const slots = {}, srcs = {};
     for (const [k, it] of Object.entries(ITEMS)) {
       const [x, y, w, h] = it.slot;
-      slots[k] = el('div', `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border:3px dashed #40b8b4;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:8px ${P};color:#40b8b4`, k.toUpperCase(), wrap);
+      slots[k] = el('div', `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border:3px dashed #40b8b4;box-sizing:border-box;display:flex;align-items:center;justify-content:center`, '', wrap);
       slots[k].dataset.slot = k;
-      srcs[k] = el('div', `position:absolute;left:20px;top:${({ logo: 60, photo: 130, adopt: 240 })[k]}px;display:flex;align-items:center;justify-content:center;cursor:grab;border:3px solid #1c1828;box-shadow:3px 3px 0 #1c1828;${it.css}`, it.lab, wrap);
+      srcs[k] = el('div', `position:absolute;left:20px;top:${it.src}px;display:flex;align-items:center;justify-content:center;cursor:grab;border:3px solid #1c1828;box-shadow:3px 3px 0 #1c1828;${it.css}`, it.lab, wrap);
       srcs[k].dataset.item = k;
-      if (k === 'photo') dogPic(srcs[k]);
+      if (k === 'photo') dogPic(srcs[k]); if (k === 'paw') pawPic(srcs[k]);
+      const ghost = cloneItem(k); ghost.removeAttribute('data-item'); ghost.style.cssText += ';position:static;opacity:.28;box-shadow:none;cursor:default;pointer-events:none'; slots[k].appendChild(ghost);
+    }
+    function cloneItem(k) { const e = srcs[k].cloneNode(true); e.querySelectorAll('canvas').forEach((x) => x.remove()); if (k === 'photo') dogPic(e); if (k === 'paw') pawPic(e); return e; }
+    function pawPic(box) { // pixel paw print
+      const c = document.createElement('canvas'); c.width = 12; c.height = 12; c.style.cssText = 'width:48px;height:48px;image-rendering:pixelated'; box.appendChild(c);
+      const g = c.getContext('2d'); g.fillStyle = '#f45f8c'; [[1, 3, 2, 3], [4, 1, 2, 3], [7, 1, 2, 3], [10, 3, 2, 3], [3, 6, 7, 4], [4, 10, 5, 1]].forEach(([x, y, w, h]) => g.fillRect(x - 0.5 | 0, y, w, h));
     }
     function dogPic(box) { // tiny pixel dog
       const c = document.createElement('canvas'); c.width = 22; c.height = 16; c.style.cssText = 'width:88px;height:64px;image-rendering:pixelated'; box.appendChild(c);
@@ -30,7 +38,7 @@ export default {
       R('#a0602c', 4, 7, 12, 6); R('#a0602c', 14, 3, 6, 6); R('#7a4420', 14, 2, 2, 4); R('#1c1828', 19, 5, 2, 1); R('#1c1828', 16, 4, 1, 1);
       R('#a0602c', 5, 13, 2, 3); R('#a0602c', 13, 13, 2, 3); R('#a0602c', 1, 6, 3, 2);
     }
-    const fill = (k) => { const s = slots[k]; s.textContent = ''; s.style.border = '3px solid #1c1828'; s.style.cssText += ';' + ITEMS[k].css.replace(/width:\d+px;height:\d+px/, ''); s.textContent = ITEMS[k].lab; if (k === 'photo') dogPic(s); srcs[k].style.visibility = 'hidden'; };
+    const fill = (k) => { const s = slots[k]; s.textContent = ''; s.style.border = '3px solid #1c1828'; s.style.cssText += ';' + ITEMS[k].css.replace(/width:\d+px;height:\d+px/, ''); s.textContent = ITEMS[k].lab; if (k === 'photo') dogPic(s); if (k === 'paw') pawPic(s); srcs[k].style.visibility = 'hidden'; };
     placed.forEach(fill);
     // pop-ups
     const ADS = ['Is your dog a Capricorn?', 'Your dog has 3 new messages', 'Rate your dog 1-10 (it must be 11)', 'Hot single dogs in your area', 'Subscribe to Paw-sitive Vibes!', 'Does your dog know about crypto?'];
@@ -51,7 +59,7 @@ export default {
     const rp = (e) => { const r = root.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const down = (e) => {
       const k = e.target.closest('[data-item]')?.dataset.item; if (!k || placed.has(k)) return;
-      const gh = srcs[k].cloneNode(true); gh.style.pointerEvents = 'none'; gh.style.zIndex = 9; gh.style.opacity = 0.85; wrap.appendChild(gh);
+      const gh = cloneItem(k); gh.style.pointerEvents = 'none'; gh.style.zIndex = 9; gh.style.opacity = 0.85; wrap.appendChild(gh);
       drag = { k, gh }; move(e);
     };
     const move = (e) => { if (!drag) return; const [x, y] = rp(e); drag.gh.style.left = x - 30 + 'px'; drag.gh.style.top = y - 15 + 'px'; };
@@ -61,9 +69,9 @@ export default {
       if (hit && hit.closest('.pop')) return api.mistake('POP-UP IN THE WAY');
       const s = hit && hit.closest('[data-slot]'); if (!s) return;
       if (s.dataset.slot !== k) return api.mistake('WRONG SLOT');
-      placed.add(k); fill(k); api.sfx.pop(); api.progress(placed.size / 3, { placed: [...placed] });
-      api.say(['Perfect. Mercury is in retrograde but perfect.', 'Bigger. The dog wants it bigger.', 'Adopt? Our dogs? No. Adopt OTHER dogs.'][placed.size - 1]);
-      if (placed.size === 3) { api.sfx.clap(); setTimeout(() => api.done(), 400); }
+      placed.add(k); fill(k); api.sfx.pop(); api.progress(placed.size / 5, { placed: [...placed] });
+      api.say(['Perfect. Mercury is in retrograde but perfect.', 'Bigger. The dog wants it bigger.', 'Can the menu bark? No? Fine.', 'The paw is our brand. We own paws now.', 'Adopt? Our dogs? No. Adopt OTHER dogs.'][placed.size - 1]);
+      if (placed.size === 5) { api.sfx.clap(); setTimeout(() => api.done(), 400); }
     };
     root.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up);
     return { destroy() { timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); root.removeEventListener('pointerdown', down); removeEventListener('pointermove', move); removeEventListener('pointerup', up); } };
