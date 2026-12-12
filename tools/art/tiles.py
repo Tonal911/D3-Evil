@@ -281,6 +281,11 @@ def obj(c, x, y, ch, rows, rnd, areas):
     elif ch == 'b':  # bar stool
         c.ellipse(px + 7, py + 7, 10, 10, rnd.choice(((240, 96, 140), (64, 184, 180), (250, 200, 60))))
         c.ellipse(px + 9, py + 8.5, 5, 3, (255, 255, 255, 120))
+    elif ch == 'D' and x == len(rows[0]) - 2:   # the clients' entrance on the outer wall: glass door, brass handle, welcome mat
+        c.rect(px + 2, py - 14, F - 2, F + 14, (90, 62, 44)); c.rect(px + 5, py - 11, F - 8, F + 9, (176, 214, 222)); c.rect(px + 5, py - 11, F - 8, F + 9, (226, 244, 248, 110))
+        c.rect(px + 7, py - 9, 3, F + 4, (240, 252, 252, 170)); c.rect(px + 6, py + 2, 2, 7, (220, 186, 90))
+        c.rect(px - 10, py + 3, 10, F - 6, (150, 60, 60)); c.rect(px - 9, py + 5, 8, F - 10, (176, 84, 76))
+        c.rect(px + 4, py - 18, 14, 4, (60, 140, 80)); c.rect(px + 6, py - 17, 10, 2, (220, 255, 220))
     elif ch == 'D':
         c.rect(px, py, 2, F, (150, 110, 70)); c.rect(px + F - 2, py, 2, F, (150, 110, 70))
     elif ch == 'Q':  # closed call booth: walnut frame, frosted glass door, felt inside, little 'occupied' light

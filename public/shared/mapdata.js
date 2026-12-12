@@ -26,7 +26,7 @@ export const MAP_ROWS = [
 "     W.dh........kkkKKkk#.LLLLLLLLLL..# ",
 "     Whd.........kkkSSkk#.LrrVVVVrrL..# ",
 "     W...........kkkKKkk#.LrrrrhrrrL..# ",
-"     W...hhh..d..kkbKKbk#.LrrrddrrrD..# ",
+"     W...hhh..d..kkbKKbk#.LrrrddrrrD..D ",
 "     W...ddd..h..kkkKKkk#.LrrrhrrrrL..# ",
 "     W...hhh.....kkkKKkk#.LrrrrrrrrL..# ",
 "     W...........kkkKMkk#.##########..# ",

@@ -21,6 +21,7 @@ const SEARCH_CHANCE = [0.15, 0.3, 0.45, 0.65, 0.8]; // after searching an area, 
 const HEAR_RANGE = 10, HIDE_MAX = 35;
 const STRESS_DECAY = 0.2, STRESS_CATCH = 10;   // stress drains ~12/min; every catch adds 10. Too many catches -> God's Wrath
 const WRATH_C = { x: 12.5, y: 35.2 };
+const CLIENT_DOOR = { x: 38.5, y: 25.5 }, CLIENT_IN = { x: 36.8, y: 25.5 };   // the visitors' entrance, right of the Fishbowl
 const GOD_DESK = { x: 21.5, y: 7.6 }, GOD_SIGHT = 4.5;   // God barely looks up: only direct, close sight
 
 export class GameRoom extends DurableObject {
@@ -65,6 +66,7 @@ export class GameRoom extends DurableObject {
     this.now = 0; this.tick = 0; this.tasksDirty = true; this.caterpillar = null;
     if (first || !this.ents) this.spawnAll();
     else for (const e of this.ents.values()) this.resetEntity(e);
+    for (const e of this.ents.values()) if (e.visitorClient) this.clientAway(e);   // clients only come in on Monday and pitch day
   }
 
   spawnAll() {
@@ -88,7 +90,7 @@ export class GameRoom extends DurableObject {
     add('womanyoung', 21.5, 40.5, { follow: leader.id, off: [1, 0] }); add('womanold', 20.5, 41.3, { follow: leader.id, off: [0, 0.9] }); add('womanyoung', 21.5, 41.3, { follow: leader.id, off: [1, 0.9] });
     const t1 = add('theater1', 22.5, 50.5, { visitor: true }); add('theater2', 23.5, 50.5, { follow: t1.id, off: [1, 0] });
     for (let i = 0; i < 12; i++) { const c = ch[ci++]; if (!c) break; add(pick(['staffA', 'staffB', 'staffC', 'staffD']), c.x, c.y, { homeChair: c, startup: pick(STARTUPS) }); }
-    for (const e of this.ents.values()) this.resetEntity(e);
+    for (const e of this.ents.values()) { this.resetEntity(e); e.visitorClient = !e.follow && (!!MANDATORS[e.cid] || e.cid === 'theater1'); }
     this.caterpillar = null;
   }
 
@@ -241,6 +243,7 @@ export class GameRoom extends DurableObject {
     const monday = this.week.day === 1;
     const host = this.byCid(pick(['wgj', 'labaddie', 'god']));
     this.teleport(host, 12.5, 43.6); host.dir = 0; host.ai = { s: 'hold', t: this.now + 999 };
+    this.week.mand.forEach((cid, i) => { const m = this.byCid(cid); if (m && (monday || this.week.day === WEEK_DAYS)) this.clientArrive(m, monday ? { x: 5.5 + i * 3, y: 45 } : { x: 19.5 + i * 3, y: 47.5 }, monday ? 'hold' : 'stay'); });
     this.checkin = { monday, host: host.id, step: 0, t0: this.now, next: this.now + 2.5, claps: new Map(), round: 0, tb: new Map(), bump: 0 };
     this.phaseUntil = this.now + (monday ? 62 : 13);
     this.toast(`${DAY_LONG[this.week.day - 1].toUpperCase()} (day ${this.week.day}/${WEEK_DAYS}). ${monday ? 'MONDAY KICKOFF: new teams, quick team building, then meet your mandator.' : this.week.day === 4 ? 'Morning check-in. THURSDAY = PITCH PREP: tomorrow every team pitches to its mandator.' : this.week.day === WEEK_DAYS ? 'Morning check-in. PITCH DAY.' : 'Morning check-in with your team.'} Evil meter at ${Math.floor(this.meter)}%.${this.week.day === WEEK_DAYS ? ' FRIDAY. LAST CHANCE TO FREE ROCKY BRO.' : ''}`, 'big');
@@ -293,7 +296,7 @@ export class GameRoom extends DurableObject {
     }
     else if (c.step === 2 && this.now > c.next) {   // the mandators walk in and pitch themselves to their team
       this.say(host, "And now... meet your MANDATORS for the week!", 'shout');
-      c.mand = this.week.mand.map((cid, i) => { const m = this.byCid(cid); if (m) { m.mandHome = { x: m.x, y: m.y }; this.teleport(m, 5.5 + i * 3, 45); m.dir = 0; m.ai = { s: 'hold', t: this.now + 999 }; } return m ? m.id : null; });
+      c.mand = this.week.mand.map((cid, i) => { const m = this.byCid(cid); if (m) { if (dist(m, { x: 5.5 + i * 3, y: 45 }) > 1) { m.hidden = false; this.teleport(m, 5.5 + i * 3, 45); } m.dir = 0; m.ai = { s: 'hold', t: this.now + 999 }; } return m ? m.id : null; });
       this.ev({ k: 'mandators', teams: this.week.pods, mand: this.week.mand });
       c.step = 3; c.mi = 0; c.next = this.now + 2.5;
     }
@@ -305,7 +308,7 @@ export class GameRoom extends DurableObject {
         c.mi++; c.next = this.now + 5.5;
       } else {
         this.say(host, 'Beautiful. Go forth and serve your mandator.');
-        for (const id of c.mand) { const m = this.ents.get(id); if (m) { m.ai = { s: 'idle', t: 0 }; if (m.mandHome) this.teleport(m, m.mandHome.x, m.mandHome.y); } }
+        for (const id of c.mand) { const m = this.ents.get(id); if (m) { this.say(m, pick(['Ciao.', 'Make me proud. Or rich.', 'See you Friday.', 'Bye bye.']), 'say'); this.clientLeave(m); } }
         host.ai = { s: 'investigate', to: { x: 12.5, y: 40.5 }, path: null, t: this.now + 10 };
         c.step = 4; this.phaseUntil = Math.min(this.phaseUntil, this.now + 2);
       }
@@ -740,7 +743,7 @@ export class GameRoom extends DurableObject {
     }
     // witnesses
     for (const n of this.ents.values()) {
-      if (n.kind !== 'npc' || !n.alleg || n.alleg === 'ally' || this.now < (n.shoutCd || 0) || this.now < n.stunUntil) continue;
+      if (n.kind !== 'npc' || n.hidden || !n.alleg || n.alleg === 'ally' || this.now < (n.shoutCd || 0) || this.now < n.stunUntil) continue;
       for (const r of residents) {
         if (dist(n, r) > WITNESS_RANGE || !los(n.x, n.y, r.x, r.y, this.smokes)) continue;
         n.shoutCd = this.now + 18;
@@ -1514,8 +1517,10 @@ export class GameRoom extends DurableObject {
       if (this.now > (a.t || 0)) { a.t = this.now + rnd(10, 18); a.n = (a.n || 0) + 1; this.say(e, LINES.sugarjeff[a.n % 2]); this.ev({ k: 'fx', fx: 'sip', id: e.id }); }
       return;
     }
+    if (e.visitorClient) { const r = this.aiVisitor(e, dt); if (r !== 'normal') return; }
     if (e.follow) {
       const l = this.ents.get(e.follow);
+      if (l.hidden) { e.hidden = true; e.x = l.x; e.y = l.y; e.moving = false; return; } else if (e.hidden) { e.hidden = false; e.x = l.x; e.y = l.y; }
       if (e.cid === 'assistant' && Math.random() < dt / 20) { this.say(e, pick(LINES.assistant)); this.pending.push({ at: this.now + 1.2, fn: () => this.say(l, pick(['WHAT IF the university was ME?', 'Buy the competition. Then buy their parents.', 'Charity is when I give children HOCKEY TICKETS.', 'I want my name on the MOON.', 'Opulence. Write that down.']), 'shout') }); }
       const to = { x: l.x + e.off[0] * 0.9, y: l.y + e.off[1] * 0.9 };
       if (dist(e, to) > 0.25) { const dx = to.x - e.x, dy = to.y - e.y, d = Math.hypot(dx, dy); moveWithCollision(this.grid, e, dx / d * Math.min(d, SPEED * dt), dy / d * Math.min(d, SPEED * dt)); e.moving = true; e.dir = dirFrom(dx, dy, e.dir); }
@@ -1568,6 +1573,27 @@ export class GameRoom extends DurableObject {
         if (Math.random() < 0.25) { const f = this.nearestFac(papa); if (f) this.investigate(f, { x: papa.x, y: papa.y }); }
       }
     }
+  }
+
+  // clients (mandators) live outside the office: they walk in through the door right of the Fishbowl and walk back out
+  clientAway(e) { e.hidden = true; e.x = CLIENT_DOOR.x; e.y = CLIENT_DOOR.y; e.moving = false; e.ai = { s: 'away' }; }
+  clientArrive(e, to, then = 'stay') { e.hidden = false; this.teleport(e, CLIENT_DOOR.x, CLIENT_DOOR.y); e.ai = { s: 'arrive', to, then, path: null }; }
+  clientLeave(e) { if (e.ai.s === 'away') return; e.ai = { s: 'leave', path: null }; }
+  aiVisitor(e, dt) {
+    const a = e.ai;
+    if (a.s === 'away') { e.hidden = true; e.moving = false; return 'done'; }
+    if (a.s === 'arrive') {
+      if (!a.path) this.goto(e, a.to);
+      if (this.walkPath(e, SPEED * 0.7, dt) || dist(e, a.to) < 0.5) { e.dir = 0; e.ai = a.then === 'hold' ? { s: 'hold', t: this.now + 999 } : { s: 'idle', t: 0 }; }
+      return 'done';
+    }
+    if (a.s === 'leave') {
+      if (!a.path) this.goto(e, CLIENT_IN);
+      if (this.walkPath(e, SPEED * 0.75, dt) || dist(e, CLIENT_IN) < 0.6) this.clientAway(e);
+      return 'done';
+    }
+    if (a.s === 'hold') { e.moving = false; return 'done'; }
+    return 'normal';
   }
 
   // ---------------------------------------------------------------- snapshot
