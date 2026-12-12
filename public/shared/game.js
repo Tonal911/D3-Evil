@@ -204,6 +204,12 @@ export const MINIGAMES = {
   pinkpaint:   { client: 'Plastic Girls', title: 'Make It Pink', st: 'B', gain: 4, min: 6, how: 'Hold the mouse and roll pink paint over the furniture until it is 90% pink. Do not paint the cat or the intern.' },
   pupachino:   { client: 'Dog Moms Inc.', title: 'Pupachino Barista', st: 'd', gain: 4, min: 6, how: 'Read the dog\'s order bubble. Click the right cup, foam and bones, then ring the bell. 3 dogs.' },
   goldbars:    { client: 'Big Bald Capital', title: 'Golden Parachute', st: 'V', gain: 4, min: 6, how: 'Steer the CEO with the LEFT / RIGHT arrows. Grab 10 gold bars. Dodge the tax auditors\' paper planes.' },
+  faxfrenzy:    { client: 'Paper Bros', title: 'Fax Frenzy', st: 'd', gain: 4, min: 6, how: 'Click the pages IN ORDER (or press 1-6) to feed the fax. Only when the light is GREEN, or it jams: then click the machine (or SPACE) to whack it.' },
+  shredder:     { client: 'Paper Bros', title: 'Shred the Evidence', st: 'd', gain: 4, min: 6, how: 'The front document: evil (red stamp, money, DO NOT SHRED)? UP to shred. Boring (coffee, cat, menu)? DOWN to file. Or click the machine.' },
+  seedsort:     { client: 'Seed Guy', title: 'Sort the Regulated Seeds', st: 'd', gain: 4, min: 6, how: 'Steer the falling seed into the bin of its colour with LEFT/RIGHT, DOWN to drop. Or click a bin. Grey ??? seeds are unregulated: they go to Seed Guy.' },
+  seedsmuggle:  { client: 'Seed Guy', title: 'Smuggle Seeds Past Customs', st: 'V', gain: 4, min: 6, how: 'Press SPACE (or click) to drop a seed packet into the box below Seed Guy. Only while the customs officer looks AWAY. 5 packets.' },
+  chickenshoot: { client: 'Chicken Magazine', title: 'Cover Shoot', st: 'V', gain: 4, min: 6, how: 'Aim the camera with the mouse. Click (or SPACE) the instant the chicken strikes a POSE. Not while it struts. 3 good shots.' },
+  headline:     { client: 'Chicken Magazine', title: 'Write the Headline', st: 'd', gain: 4, min: 6, how: 'Watch what each chicken craves, then click the picture-words in the same order, left to right. Chickens can\'t read. They can feel.' },
   sabotage:     { client: 'The Office', title: 'Office Sabotage', st: '*', gain: 0, min: 2, how: 'Anyone can do it. Punch in the arrow sequence FAST to wreck it. It adds evil, and the office reacts.' },
   stapler:      { client: 'God', title: "Steal God's Stapler", st: 'G', gain: 9, min: 6, how: "Reach toward the stapler. Only grab (SPACE) while God's hand is lifted. Pull back without touching anything." },
   // special-purpose
