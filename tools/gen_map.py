@@ -3,7 +3,8 @@ Legend: ' ' void  # wall  W window wall  . office floor  , pod carpet  k kitchen
 t briefing-room floor  r room carpet  g God's carpet  D door  h chair(work spot)
 d desk  K counter  S sink  C coffee pot  M microwave  F fridge  P plant  B bookshelf
 R printer  G God's desk  H whiteboard  V meeting-room screen  T Rocky Bro's cage
-e seed tray  w water cooler  o couch  b bar stool  L glass wall  A God's chair  x Jeff's coffee spot  y coffee-girl spot"""
+e seed tray  w water cooler  o couch  b bar stool  L glass wall  A God's chair  x Jeff's coffee spot  y coffee-girl spot
+Q closed call booth (hide)  U tall cupboard (hide)"""
 import os, json
 W, H = 40, 68
 g = [[' '] * W for _ in range(H)]
@@ -89,6 +90,9 @@ rect(5, 43, 10, 43, 'V'); put(1, 43, 'P'); put(15, 66, 'P'); put(1, 66, 'P'); pu
 put(37, 7, 'P'); put(6, 7, 'P'); put(37, 21, 'P'); put(25, 41, 'P'); put(17, 41, 'P'); put(6, 41, 'P')
 put(29, 56, 'P'); put(17, 56, 'P'); put(29, 43, 'B'); put(29, 44, 'B'); rect(30, 7, 32, 7, 'B')
 rect(17, 37, 19, 37, 'o'); rect(26, 37, 27, 37, 'o')   # couches
+# hiding spots: 3 closed call booths outside the briefing room (where everyone starts the day), tall cupboards on the walls
+for yy in (52, 54, 56): put(17, yy, 'Q')
+for (xx, yy) in ((6, 29), (37, 14), (37, 30), (29, 52), (6, 18), (30, 5)): put(xx, yy, 'U')
 rows = [''.join(r) for r in g]
 # named areas (tile rects) for AI and events
 areas = {

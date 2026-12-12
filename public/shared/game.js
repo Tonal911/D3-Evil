@@ -224,7 +224,7 @@ export const STRESS_LEVELS = [
 export const stressLevel = (v) => { let L = 0; STRESS_LEVELS.forEach((l, i) => { if (v >= l.at) L = i; }); return L; };
 
 // ------------------------------------------------------------------ map helpers
-export const SOLID = new Set('#WLdKSCMFPBRGHVTewo '.split(''));
+export const SOLID = new Set('#WLdKSCMFPBRGHVTewoQU '.split(''));
 export const BLOCKS_SIGHT = new Set(['#', 'W', ' ']);
 export function tileAt(x, y) {
   if (y < 0 || y >= MAP_H || x < 0 || x >= MAP_W) return ' ';
@@ -292,6 +292,16 @@ export function astar(grid, sx, sy, tx, ty, maxNodes = 4000) {
 }
 
 // stations: every interactable tile + where to stand
+// hiding spots: call booths (Q), cupboards (U), plus cupboards under the kitchen counter and under side-room desks
+export const HIDE_EXTRA = [[20, 27, 'counter'], [21, 31, 'counter'], [31, 31, 'desk'], [34, 38, 'desk']];
+export const HIDE_NAMES = { booth: 'the call booth', cupboard: 'the cupboard', counter: 'the cupboard under the counter', desk: 'under the desk' };
+export function findHides() {
+  const out = []; const walk = (x, y) => !SOLID.has(tileAt(x, y));
+  const add = (x, y, kind) => { for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) if (walk(x + dx, y + dy)) { out.push({ i: out.length, x: x + 0.5, y: y + 0.5, ax: x + dx + 0.5, ay: y + dy + 0.5, kind }); return; } };
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) { const c = MAP_ROWS[y][x]; if (c === 'Q') add(x, y, 'booth'); else if (c === 'U') add(x, y, 'cupboard'); }
+  for (const [x, y, k] of HIDE_EXTRA) add(x, y, k);
+  return out;
+}
 export function findStations() {
   const out = [];
   const walk = (x, y) => !SOLID.has(tileAt(x, y));

@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   MAP_W, MAP_H, AREAS, TABLE_LAYOUTS, TICK_MS, SNAP_EVERY, DAY_SECONDS, SPEED, CONE_RANGE, CONE_HALF, WITNESS_RANGE,
   CATCH_DIST, METER_GOAL, CHARS, PLAYABLE, COOLDOWNS, EVIL_MULT, LINES, TASKS, DISH, HR_QUESTIONS, WORKSHOPS, STARTUPS,
-  CHAT_RANGE, WHISPER_RANGE, MAP_ROWS, WEEK_DAYS, DAY_LONG, GAIN, DIFFICULTY, FLAP_AT, FLAP_LESSONS, ONBOARD_UNTIL, ONBOARD_SPEED, ESCALATE, RAMBLES, MINIGAMES, CHARGE, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, blocked, los, astar, findStations, chairs, dirFrom, DIR_VEC, inArea, solidAt,
+  CHAT_RANGE, WHISPER_RANGE, MAP_ROWS, WEEK_DAYS, DAY_LONG, GAIN, DIFFICULTY, FLAP_AT, FLAP_LESSONS, ONBOARD_UNTIL, ONBOARD_SPEED, ESCALATE, RAMBLES, findHides, HIDE_NAMES, MINIGAMES, CHARGE, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, blocked, los, astar, findStations, chairs, dirFrom, DIR_VEC, inArea, solidAt,
 } from '../public/shared/game.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -15,7 +15,10 @@ const QUIET_IN = { x: 32.5, y: 38.5 }, QUIET_OUT = { x: 36.5, y: 34.5 };
 const RITUAL = [{ x: 25.5, y: 8.5 }, { x: 28.5, y: 7.5 }, { x: 26.5, y: 9.5 }];
 const CAGE = { x: 27, y: 8 };
 const AI_QUOTA = [15, 15, 10, 6, 3, 1];   // AI evil per day (% of the meter) by number of human players
-const CHASE_CAP = [0.93, 0.95, 0.97, 1.0, 1.08];   // chase speed ceiling vs the player, per stress level
+const CHASE_CAP = [0.9, 0.95, 1.0, 1.06, 1.12];   // chase speed ceiling vs the player, per stress level (calm: you outrun them; code red: you don't)
+const GIVEUP = [2.2, 3, 4, 5.5, 7];                 // seconds out of sight before a chaser gives up and searches
+const SEARCH_CHANCE = [0.15, 0.3, 0.45, 0.65, 0.8]; // after searching an area, chance they check a hiding spot with someone in it
+const HEAR_RANGE = 10, HIDE_MAX = 35;
 const GOD_DESK = { x: 21.5, y: 7.6 }, GOD_SIGHT = 4.5;   // God barely looks up: only direct, close sight
 
 export class GameRoom extends DurableObject {
@@ -45,7 +48,7 @@ export class GameRoom extends DurableObject {
     this._coffeeSpot = null; this.godFirstCoffee = false; this.aiDay = 0;
     this.layout = (Math.random() * TABLE_LAYOUTS.length) | 0;
     this.grid = makeGrid(this.layout);
-    this.stations = findStations();
+    this.stations = findStations(); this.hides = findHides();
     this.chairs = chairs().filter((c) => !solidAt(this.grid, c.x, c.y));
     this.phase = 'lobby'; this.phaseUntil = 0;
     this.day = 0; this.meter = this.week ? this.week.meter : 0; this.dishes = this.week ? this.week.dishes : 0; this.dayStartMeter = this.meter; this.caughtToday = 0; this.tasks = []; this.taskSeq = 0;
@@ -85,7 +88,7 @@ export class GameRoom extends DurableObject {
   }
 
   resetEntity(e) {
-    Object.assign(e, { charge: 0, inMg: null, mgSaved: new Set(), awayUntil: 0, susUntil: 0, incarnateUntil: 0, exposedUntil: 0, stunUntil: 0, powerUntil: 0, evilUntil: 0, jail: null, shadowUntil: 0, hidden: false, tiny: 0, brazenUntil: 0, mode: 'work', ai: { s: 'idle', t: 0 }, prog: null, cd: {} });
+    Object.assign(e, { hideSpot: null, talkUntil: 0, charge: 0, inMg: null, mgSaved: new Set(), awayUntil: 0, susUntil: 0, incarnateUntil: 0, exposedUntil: 0, stunUntil: 0, powerUntil: 0, evilUntil: 0, jail: null, shadowUntil: 0, hidden: false, tiny: 0, brazenUntil: 0, mode: 'work', ai: { s: 'idle', t: 0 }, prog: null, cd: {} });
     if (e.kind === 'npc' && !e.fixed && !['deadwife', 'potato', 'seedguy'].includes(e.cid)) {
       e.alleg = CHARS[e.cid].client ? 'snitch' : pick(['ally', 'ally', 'snitch', 'neutral', 'neutral']);
       if (e.cid.startsWith('woman') || e.cid.startsWith('theater')) e.alleg = pick(['neutral', 'snitch', 'ally']);
@@ -152,6 +155,9 @@ export class GameRoom extends DurableObject {
       case 'ready': c.ready = !!m.v; this.checkReady(); this.sendRoster(); break;
       case 'autoroll': if (cid === this.hostCid) { this.autoRoll = !!m.v; this.toast(`Auto-start ${this.autoRoll ? 'ON: the day starts when everyone is ready' : 'OFF: the host starts the day'}.`); this.checkReady(); this.sendRoster(); } break;
       case 'nod': if (me) this.nod(me); break;
+      case 'hide': if (me) this.hide(me); break;
+      case 'unhide': if (me && me.hideSpot) this.unhide(me); break;
+      case 'talk': if (me) me.talkUntil = this.now + 0.7; break;
       case 'rune': if (me) this.rune(me, String(m.k)); break;
       case 'clap': if (me && this.checkin && this.checkin.clapAt && !this.checkin.claps.has(me.id)) { this.checkin.claps.set(me.id, Math.max(-2000, Math.min(2000, +m.off || 0))); this.say(me, '*CLAP*'); } break;
       case 'tb': if (me && this.checkin && this.checkin.tbUntil) this.checkin.tb.set(me.id, Math.max(0, Math.min(20, m.score | 0))); break;
@@ -188,6 +194,7 @@ export class GameRoom extends DurableObject {
     if (m.cmd === 'workshop') this.startWorkshop();
     if (m.cmd === 'tp' && me) this.teleport(me, +m.x, +m.y);
     if (m.cmd === 'cat') this.releaseCaterpillar();
+    if (m.cmd === 'fac') { const f = this.byCid(m.cid || 'labaddie'); this.teleport(f, +m.x, +m.y); f.ai = { s: 'idle', t: this.now + 1 }; }
     if (m.cmd === 'godcoffee') { const g = this.byCid('god'); if (g.ai.s === 'desk') g.ai.t = 0; }
     if (m.cmd === 'charge' && me) me.charge = 100;
     if (m.cmd === 'wd') { this.week.day = +m.v; this.sendRoster(); }
@@ -352,6 +359,7 @@ export class GameRoom extends DurableObject {
       if (this.week.day >= WEEK_DAYS && this.day >= DAY_SECONDS * FLAP_AT && !this.flap && !this.result) this.startFlap();
       if (this.day >= DAY_SECONDS && !this.result) this.endDay(false);
       if (this.phase === 'work') this.aiTopUp(dt);
+      this.updateHiding();
     }
     if (this.phase === 'end' && this.now > this.phaseUntil) { this.reset(); this.ev({ k: 'phase', phase: 'lobby', layout: this.layout }); this.checkReady(); this.sendRoster(); }
     if (this.phase === 'lobby' && this.rollAt && this.now > this.rollAt) this.startDay();
@@ -779,7 +787,7 @@ export class GameRoom extends DurableObject {
     if (this.now < this.boloUntil) return;
     if (r.cid === 'suster' && room === 'fishbowl') return;
     if (this.now < (r.incarnateUntil || 0)) secs *= 2;
-    this.closeMg(r);
+    this.closeMg(r); if (r.hideSpot != null) this.unhide(r);
     const spot = room === 'fishbowl' ? FISHBOWL_IN : QUIET_IN;
     this.teleport(r, spot.x + rnd(-1, 1), spot.y + rnd(-0.3, 0.3));
     r.hold = false; r.prog = null; r.dishProg = 0;
@@ -923,6 +931,7 @@ export class GameRoom extends DurableObject {
 
   chat(e, text) {
     if (!text.trim()) return;
+    e.talkUntil = this.now + 1.2;
     if (e.cid === 'bolo') text = text.trim().length > 15 ? '...' : '.';  // man of few words
     this.say(e, text, 'chat', CHAT_RANGE);
     const w = this.byCid('wiggler');
@@ -1223,11 +1232,12 @@ export class GameRoom extends DurableObject {
     }
     if (a.s === 'chase') {
       const r = this.ents.get(a.target);
-      if (!r || r.jail || r.hidden) { e.ai = { s: 'idle', t: 0 }; return; }
+      if (!r || r.jail) { e.ai = { s: 'idle', t: 0 }; return; }
+      if (r.hidden) { if (e.ai.s === 'chase') { this.say(e, 'Where... did they go.'); e.ai = { s: 'investigate', to: a.last, path: null, t: this.now + 8 }; } return; }
       const see = los(e.x, e.y, r.x, r.y, this.smokes) && dist(e, r) < CONE_RANGE + 2;
       if (see) { a.last = { x: r.x, y: r.y }; a.seenAt = this.now; }
       if (see && r.seated && r.mode === 'work' && this.now - (r.lastSpotted || 0) > 2.5) { this.say(e, pick(LINES.giveup)); e.ai = { s: 'idle', t: this.now + 2 }; return; }
-      if (this.now - a.seenAt > 3) { this.say(e, 'Hm. Where did they go?'); if (r.ctrl === 'human') { r.charge = Math.min(100, (r.charge || 0) + CHARGE.escape); this.send(r.owner, { t: 'toast', text: `Escaped! (+${CHARGE.escape} special charge)`, kind: 'good' }); } e.ai = { s: 'investigate', to: a.last, path: null, t: this.now + 6 }; return; }
+      if (this.now - a.seenAt > GIVEUP[stressLevel(this.stress)]) { this.say(e, 'Hm. Where did they go?'); if (r.ctrl === 'human') { r.charge = Math.min(100, (r.charge || 0) + CHARGE.escape); this.send(r.owner, { t: 'toast', text: `Escaped! (+${CHARGE.escape} special charge)`, kind: 'good' }); } e.ai = { s: 'investigate', to: a.last, path: null, t: this.now + 6 }; return; }
       if (this.now > (a.repath || 0)) { this.goto(e, see ? r : a.last); a.repath = this.now + 0.45; }
       { const L = stressLevel(this.stress); const base = SPEED * (e.cid === 'labaddie' ? 0.9 : 0.82) * this.D.chase * this.E.speed * STRESS_LEVELS[L].speed;
         this.walkPath(e, Math.min(base, SPEED * CHASE_CAP[L]), dt); }   // you can outrun them (barely), unless the office is at max stress
@@ -1240,7 +1250,26 @@ export class GameRoom extends DurableObject {
       if (this.walkPath(e, sp, dt) || this.now > a.t) { e.ai = { s: 'look', t: this.now + 2.5, spin: this.now }; }
       return;
     }
-    if (a.s === 'look') { e.moving = false; e.fa += dt * 2.2; e.dir = dirFrom(Math.cos(e.fa), Math.sin(e.fa), e.dir); if (this.now > a.t) e.ai = { s: 'idle', t: 0 }; return; }
+    if (a.s === 'look') {
+      e.moving = false; e.fa += dt * 2.2; e.dir = dirFrom(Math.cos(e.fa), Math.sin(e.fa), e.dir);
+      if (this.now > a.t) {
+        const h = this.hides.find((q) => q.occ && Math.hypot(q.x - e.x, q.y - e.y) < 3.5);
+        if (h && Math.random() < SEARCH_CHANCE[stressLevel(this.stress)]) { this.say(e, `...what's in ${HIDE_NAMES[h.kind]}?`); e.ai = { s: 'fetch', h: h.i, path: null }; }
+        else e.ai = { s: 'idle', t: 0 };
+      }
+      return;
+    }
+    if (a.s === 'fetch') {   // walk to a hiding spot and yank whoever is in it
+      const h = this.hides[a.h]; if (!h) { e.ai = { s: 'idle', t: 0 }; return; }
+      if (!a.path) this.goto(e, { x: h.ax, y: h.ay });
+      if (this.walkPath(e, sp * 1.15, dt) || Math.hypot(h.ax - e.x, h.ay - e.y) < 0.8) {
+        const r = h.occ && this.ents.get(h.occ);
+        if (r) { this.unhide(r); this.say(e, pick(['FOUND YOU.', 'Hiding? From your OWN growth?', 'Knock knock.', 'Is this a CALL? With who?'])); this.ev({ k: 'alert', id: e.id, target: r.id }); this.catch_(e, r); }
+        else this.say(e, 'Hm. Empty.');
+        e.ai = { s: 'idle', t: this.now + 1.5 };
+      }
+      return;
+    }
     // patrol
     if (!a.path || !a.path.length) {
       if (a.s !== 'wait') { e.ai = { s: 'wait', t: this.now + rnd(1.5, 4), path: null }; if (Math.random() < 0.5) { const ln = e.cid === 'god' ? pick(LINES.god) : e.cid === 'labaddie' && Math.random() < 0.4 ? pick(LINES.labaddie) : pick(LINES.facilitator); const L = this.week.level || 0; this.say(e, L >= 2 ? ln.toUpperCase() : L === 1 && Math.random() < 0.5 ? ln.replace(/\.$/, '!!') : ln, L >= 2 ? 'shout' : 'say'); } e.ai.t = this.now + rnd(1.5, 4) / (1 + 0.4 * (this.week.level || 0)); return; }
@@ -1283,6 +1312,40 @@ export class GameRoom extends DurableObject {
     const cg = this.byCid('coffeegirl'); const c = cg ? { x: cg.home.x, y: cg.home.y } : { x: 19.5, y: 20.5 };
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1]]) if (!blocked(this.grid, c.x + dx, c.y + dy, 0.3)) return (this._coffeeSpot = { x: c.x + dx, y: c.y + dy });
     return (this._coffeeSpot = c);
+  }
+
+  // ---------------------------------------------------------------- hiding
+  hide(e) {
+    if ((this.phase !== 'work' && this.phase !== 'finale') || e.jail || e.hidden || this.now < e.stunUntil || this.isLocked(e)) return;
+    const h = this.hides.filter((q) => !q.occ && Math.hypot(q.ax - e.x, q.ay - e.y) < 1.4).sort((a, b) => Math.hypot(a.ax - e.x, a.ay - e.y) - Math.hypot(b.ax - e.x, b.ay - e.y))[0];
+    if (!h) return;
+    this.closeMg(e); e.hidden = true; e.hideSpot = h.i; e.hideUntil = this.now + HIDE_MAX; e.moving = false; h.occ = e.id;
+    const from = { x: e.x, y: e.y }; this.teleport(e, h.x, h.y);
+    if (e.owner) this.send(e.owner, { t: 'hid', on: true, kind: h.kind, max: HIDE_MAX });
+    // anyone who watched you climb in knows exactly where you are
+    for (const f of this.ents.values()) {
+      if (f.kind !== 'fac' || f.cid === 'god' || f.hidden || f.ai.s === 'hr' || f.ai.s === 'godmode' || this.now < f.stunUntil) continue;
+      const chasing = f.ai.s === 'chase' && f.ai.target === e.id;
+      const d = dist(f, from); let ang = Math.atan2(from.y - f.y, from.x - f.x) - f.fa; ang = Math.atan2(Math.sin(ang), Math.cos(ang));
+      if ((chasing && d < CONE_RANGE + 2 || (d < CONE_RANGE && Math.abs(ang) < CONE_HALF)) && los(f.x, f.y, from.x, from.y, this.smokes)) { this.say(f, `I SAW that.`, 'shout'); f.ai = { s: 'fetch', h: h.i, path: null }; }
+    }
+  }
+  unhide(e) {
+    const h = this.hides[e.hideSpot]; e.hidden = false; e.hideSpot = null;
+    if (h) { h.occ = null; this.teleport(e, h.ax, h.ay); }
+    if (e.owner) this.send(e.owner, { t: 'hid', on: false });
+  }
+  updateHiding() {
+    for (const e of this.ents.values()) {
+      if (e.hideSpot == null) continue;
+      const h = this.hides[e.hideSpot];
+      if (this.now > e.hideUntil) { this.unhide(e); if (e.owner) this.send(e.owner, { t: 'toast', text: "It's stuffy in here. You had to come out.", kind: 'warn' }); continue; }
+      if (this.now < (e.talkUntil || 0)) {   // they can HEAR you
+        let best = null, bd = HEAR_RANGE;
+        for (const f of this.ents.values()) if (f.kind === 'fac' && f.cid !== 'god' && !f.hidden && f.ai.s !== 'hr' && f.ai.s !== 'fetch' && f.ai.s !== 'godmode' && this.now > f.stunUntil) { const d = dist(f, h); if (d < bd) { bd = d; best = f; } }
+        if (best) { best.ai = { s: 'fetch', h: h.i, path: null }; this.say(best, pick(['...is someone TALKING in there?', 'I hear you.', 'Who is in ' + HIDE_NAMES[h.kind] + '?']), 'shout'); if (e.owner) this.send(e.owner, { t: 'toast', text: `${CHARS[best.cid].name} HEARD you. Get out or get caught.`, kind: 'warn' }); e.talkUntil = 0; }
+      }
+    }
   }
 
   allyTricks(f, r) {
@@ -1475,7 +1538,8 @@ export class GameRoom extends DurableObject {
       if (e.jail) fl |= 8;
       if (e.hidden) fl |= 32;
       if (e.tiny) fl |= 64;
-      if (e.kind === 'fac' && e.ai.s === 'chase') fl |= 256;
+      if (e.kind === 'fac' && (e.ai.s === 'chase' || e.ai.s === 'fetch')) fl |= 256;
+      if (this.now < (e.talkUntil || 0)) fl |= 512;
       if (e.ctrl === 'human') fl |= 512;
       if (this.now < e.shadowUntil) fl |= 1024;
       if (this.now < e.brazenUntil) fl |= 2048;

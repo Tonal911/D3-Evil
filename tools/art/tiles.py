@@ -14,7 +14,7 @@ def load_map():
     return rows, areas
 
 WALKABLE = set('.ktrDhAxybo')
-SOLID_OBJ = set('dKSCMFPBRGHVTewo')
+SOLID_OBJ = set('dKSCMFPBRGHVTewoQU')
 
 # ---------- palette: 80s office + young-people colour ----------
 CARPET = [(146, 150, 158), (138, 142, 152), (152, 156, 162)]
@@ -283,6 +283,17 @@ def obj(c, x, y, ch, rows, rnd, areas):
         c.ellipse(px + 9, py + 8.5, 5, 3, (255, 255, 255, 120))
     elif ch == 'D':
         c.rect(px, py, 2, F, (150, 110, 70)); c.rect(px + F - 2, py, 2, F, (150, 110, 70))
+    elif ch == 'Q':  # closed call booth: walnut frame, frosted glass door, felt inside, little 'occupied' light
+        c.rrect(px + 1, py - 14, 22, 36, 2, (92, 62, 44)); c.rect(px + 1, py - 14, 22, 2, (126, 88, 62))
+        c.rect(px + 4, py - 10, 16, 28, (178, 210, 214)); c.rect(px + 4, py - 10, 16, 28, (220, 240, 244, 120))
+        c.rect(px + 5, py - 9, 3, 26, (240, 252, 252, 150)); c.rect(px + 4, py + 2, 16, 1, (150, 186, 190))
+        c.rect(px + 17, py + 3, 1.5, 6, (60, 50, 44)); c.rect(px + 8, py - 13, 8, 1.2, (240, 240, 230))
+        c.ellipse(px + 10.5, py - 17, 3, 3, (120, 230, 120))
+    elif ch == 'U':  # tall 80s wood-veneer storage cupboard, two doors
+        c.rrect(px + 1, py - 12, 22, 34, 1.5, (170, 120, 74)); c.rect(px + 1, py - 12, 22, 2, (200, 150, 100))
+        c.rect(px + 11.5, py - 10, 1, 31, (110, 74, 44)); c.rect(px + 2.5, py + 19, 19, 1.5, (120, 82, 50))
+        for k in range(4): c.rect(px + 3 + k * 5, py - 9, 0.5, 27, (156, 108, 66))
+        c.rect(px + 9.5, py + 1, 1.2, 4, (230, 210, 150)); c.rect(px + 13.5, py + 1, 1.2, 4, (230, 210, 150))
 
 
 def decor_floor(c, rows, areas, rnd):

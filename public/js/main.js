@@ -1,9 +1,9 @@
 // 3D Evil Residency — client.
 import {
   TILE, MAP_W, MAP_H, MAP_ROWS, TABLE_LAYOUTS, CHARS, PLAYABLE, COOLDOWNS, SPEED, LIGHT, CONE_RANGE, CONE_HALF, HEAR_VOICE, WHISPER_RANGE,
-  BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, WEEK_DAYS, DAY_NAMES, DAY_LONG, DIFFICULTY, MINIGAMES, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations,
+  BLOCKS_SIGHT, DAY_SECONDS, METER_GOAL, BIBLE, WEEK_DAYS, DAY_NAMES, DAY_LONG, DIFFICULTY, MINIGAMES, SPECIALS, STRESS_LEVELS, stressLevel, makeGrid, moveWithCollision, los, tileAt, fmtClock, dirFrom, findStations, findHides, HIDE_NAMES,
 } from '../shared/game.js';
-import { initAudio, sfx, speak, setTension, toggleMusic, toggleTTS, footstep } from './audio.js';
+import { initAudio, sfx, speak, setTension, toggleMusic, toggleTTS, footstep, audioCtx } from './audio.js';
 import { Voice } from './voice.js';
 import { mountMinigame, closeMinigame, minigameOpen, setDanger } from './mghost.js';
 
@@ -12,7 +12,7 @@ const cv = $('#game'), ctx = cv.getContext('2d');
 const FW = 36, FH = 52;
 const RITUAL = [{ x: 25.5, y: 8.5 }, { x: 28.5, y: 7.5 }, { x: 26.5, y: 9.5 }];
 const ITEMS = ['banana', 'paper', 'fish', 'cigarette', 'taco', 'dish', 'deck', 'seed', 'plastic', 'coffee', 'lightning', 'note'];
-const STATIONS = findStations();
+const STATIONS = findStations(); const HIDES = findHides();
 
 // ------------------------------------------------------------------ assets
 const img = {};
@@ -64,6 +64,7 @@ function onMsg(m) {
     case 's': onSnap(m); break;
     case 'toast': toast(m.text, m.kind); break;
     case 'hr': onHR(m); break;
+    case 'hid': S.hiding = m.on ? { kind: m.kind, until: performance.now() + m.max * 1000 } : null; keys.clear(); if (m.on) sfx.close(); break;
     case 'reveal': for (const [id, a] of m.list) S.reveal.set(id, { a, until: performance.now() + m.dur * 1000 }); break;
     case 'intel': S.intelUntil = performance.now() + m.dur * 1000; S.intelIds = m.ids; toast('INTEL: facilitators revealed for 8s', 'good'); break;
     case 'rtc': voice.onSignal(m.from, m.data); break;
@@ -195,6 +196,7 @@ addEventListener('keydown', (e) => {
   initAudio();
   const k = e.key.toLowerCase();
   if (k === 'enter') { $('#chat').focus(); e.preventDefault(); return; }
+  if (S.hiding && ['e', 'w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'escape'].includes(k) && !keys.has(k)) { send({ t: 'unhide' }); keys.add(k); e.preventDefault(); return; }
   if (!keys.has(k)) {
     if (k === 'f' || k === 'g') usePower(k.toUpperCase());
     if (k === 'q') send({ t: 'whisper' });
@@ -325,7 +327,9 @@ function openNearestMinigame() {
   const t = nearestTask();
   if (t) { if (isBrokenAt(t.x, t.y)) { toast('That machine is broken. Give it a minute.', 'warn'); return; } return startMg(t.mg || 'dish', { kind: 'task', n: t.n }, mgCache[t.n] || null); }
   if (nearSink()) return startMg('dish', { kind: 'dish' }, null);
+  if (nearHide()) return send({ t: 'hide' });
 }
+function nearHide() { return HIDES.find((h) => Math.hypot(h.ax - local.x, h.ay - local.y) < 1.4); }
 function startMg(id, open, saved, ext = {}) {
   keys.clear(); initAudio(); if (open.kind !== 'tb' && open.kind !== 'team') send({ t: 'mg', ev: 'open', ...open }); mgKind = open;
   mountMinigame(id, {
@@ -720,6 +724,8 @@ function frame(t) {
     // intel: facilitators shown through walls
     if (performance.now() < S.intelUntil) for (const id of S.intelIds) { const e = S.ents.get(id); if (e) { const [px, py] = W2S(e.x, e.y); ctx.strokeStyle = '#b478ff'; ctx.lineWidth = 2 * Z; ctx.strokeRect(px - 10 * Z, py - 46 * Z, 20 * Z, 46 * Z); drawText(CHARS[e.cid].name, px, py - 50 * Z, '#b478ff', 6); } }
   }
+  // hiding spots: faint dashed outline when you're close
+  if (fogOn() && !S.hiding) for (const h of HIDES) { const d = Math.hypot(h.x - local.x, h.y - local.y); if (d > 4) continue; const [hx, hy] = W2S(h.x - 0.5, h.y - 0.5); ctx.save(); ctx.globalAlpha = 0.25 + 0.5 * (1 - d / 4); ctx.strokeStyle = '#9fe8e0'; ctx.lineWidth = 2 * Z; ctx.setLineDash([3 * Z, 3 * Z]); ctx.strokeRect(hx + Z, hy - (h.kind === 'booth' || h.kind === 'cupboard' ? 12 * Z : 0), TILE * Z - 2 * Z, TILE * Z + (h.kind === 'booth' || h.kind === 'cupboard' ? 12 * Z : 0)); ctx.restore(); }
   // task markers (on top of fog so you can navigate)
   const pulse = 0.8 + Math.sin(t / 180) * 0.2;
   for (const tk of S.tasks) {
@@ -750,7 +756,9 @@ function frame(t) {
   if (minigameOpen() && me) { let near = false; for (const e of S.ents.values()) if (CHARS[e.cid]?.role === 'facilitator' && !(e.fl & 32) && Math.hypot(e.x - local.x, e.y - local.y) < 6 && los(e.x, e.y, local.x, local.y)) near = true; setDanger(near && !S.ws); }
   drawBolo(t);
   drawScreenFx(t);
+  drawHiding(t);
   drawHover();
+  updateVAD();
   // proximity voice volumes + tension
   if (me && local.active) {
     const vol = {};
@@ -938,6 +946,31 @@ function vignette(rgb, a, width = 0.55) {
   const g = ctx.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * width * 0.6, cv.width / 2, cv.height / 2, cv.height * 0.85);
   g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, `rgba(${rgb},${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
 }
+// voice activity: are YOU talking? (hiding spots: they can hear you; pitch scene: mouths move)
+const vad = { an: null, buf: null, over: 0, until: 0, sent: 0, stream: null };
+function updateVAD() {
+  const now = performance.now();
+  if (!voice.stream || !voice.enabled) { vad.until = 0; $('#micbtn').classList.remove('talking'); return; }
+  const ac = audioCtx(); if (!ac) return;
+  if (vad.stream !== voice.stream) { vad.stream = voice.stream; const src = ac.createMediaStreamSource(voice.stream); vad.an = ac.createAnalyser(); vad.an.fftSize = 1024; src.connect(vad.an); vad.buf = new Float32Array(1024); }
+  vad.an.getFloatTimeDomainData(vad.buf); let sum = 0; for (const v of vad.buf) sum += v * v;
+  const rms = Math.sqrt(sum / vad.buf.length);
+  if (rms > 0.035) { vad.over = vad.over || now; if (now - vad.over > 220) vad.until = now + 350; } else vad.over = 0;
+  const talking = now < vad.until;
+  $('#micbtn').classList.toggle('talking', talking);
+  if (talking && now - vad.sent > 300) { vad.sent = now; send({ t: 'talk' }); }
+}
+function drawHiding(t) {
+  if (!S.hiding) return;
+  ctx.save();
+  const w = cv.width, h = cv.height, gap = h * 0.16, cy = h / 2;
+  ctx.fillStyle = 'rgba(8,6,4,.9)'; ctx.fillRect(0, 0, w, cy - gap); ctx.fillRect(0, cy + gap, w, h - cy - gap);
+  const g = ctx.createLinearGradient(0, cy - gap, 0, cy + gap); g.addColorStop(0, 'rgba(8,6,4,.9)'); g.addColorStop(0.3, 'rgba(8,6,4,.35)'); g.addColorStop(0.7, 'rgba(8,6,4,.35)'); g.addColorStop(1, 'rgba(8,6,4,.9)');
+  ctx.fillStyle = g; ctx.fillRect(0, cy - gap, w, gap * 2);
+  ctx.restore();
+  const talking = performance.now() < vad.until;
+  drawText(talking ? 'SHHH! THEY CAN HEAR YOU' : `in ${HIDE_NAMES[S.hiding.kind]}`, w / 2, cy - gap - 30, talking ? '#ff6b6b' : '#c9c3d8', 12);
+}
 function drawScreenFx(t) {
   const now = performance.now();
   if (S.screenFx && S.screenFx.kind === 'papa' && now < S.screenFx.until) {      // ALL-HANDS SALUTE: golden halo, everyone notices
@@ -994,7 +1027,8 @@ function drawHUD(t) {
     pw.innerHTML = ['F', 'G'].filter((k) => cd[k]).map((k) => { const left = S.me && S.me.cd ? S.me.cd[k] || 0 : 0; return `<div class="pw"><b>[${k}] ${names[k] || ''}</b>${left > 0 ? `<div class="cd">${Math.ceil(left)}</div>` : ''}</div>`; }).join('') + (SPECIALS[me.cid] ? `<div class="pw special ${S.me && S.me.charge >= 100 ? 'ready' : ''}"><b>[G] ${SPECIALS[me.cid]}</b>${S.me && S.me.charge >= 100 ? 'READY' : `charging ${S.me ? S.me.charge : 0}%`}<div class="chg" style="width:${S.me ? S.me.charge : 0}%"></div></div>` : '') + `<div class="pw"><b>[Q] WHISPER</b>no sweatpants please</div>`;
     // prompt
     let pr = '';
-    if (S.me && S.me.jail) pr = S.me.jail.room === 'fishbowl' ? `IN THE FISHBOWL · ${S.me.jail.left > 0 ? S.me.jail.left + 's' : 'waiting for Suster-Chan'}` : `ONE-ON-ONE · ${S.me.jail.left}s`;
+    if (S.hiding) pr = `HIDING in ${HIDE_NAMES[S.hiding.kind]} · DON'T TALK · WASD to come out · ${Math.max(0, Math.ceil((S.hiding.until - performance.now()) / 1000))}s`;
+    else if (S.me && S.me.jail) pr = S.me.jail.room === 'fishbowl' ? `IN THE FISHBOWL · ${S.me.jail.left > 0 ? S.me.jail.left + 's' : 'waiting for Suster-Chan'}` : `ONE-ON-ONE · ${S.me.jail.left}s`;
     else if (S.ws) pr = '';
     else {
       const tk = nearestTask();
@@ -1002,6 +1036,7 @@ function drawHUD(t) {
       else if (S.rit) pr = `FREE ROCKY BRO: get to the cage (${S.rit.pres.length}/${S.rit.req.length} players there)`;
       else if (tk) pr = isBrokenAt(tk.x, tk.y) ? 'BROKEN (sparks). Come back in a minute.' : `PRESS E: ${tk.text}${mgCache[tk.n] ? ' (resume)' : ''}`;
       else if ((S.phase === 'work' || S.phase === 'finale') && nearSink()) pr = 'PRESS E: leave a dirty dish';
+      else if ((S.phase === 'work' || S.phase === 'finale') && nearHide()) pr = `PRESS E: hide in ${HIDE_NAMES[nearHide().kind]}`;
     }
     if (!pr && (S.phase === 'work' || S.phase === 'finale') && !minigameOpen()) pr = (me.fl & 2) ? 'EVIL MODE: you are glowing. anyone looking can see it.' : '';
     $('#prompt').textContent = pr;

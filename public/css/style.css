@@ -122,3 +122,4 @@ input { font-family: 'VT323', monospace; font-size: 20px; background: #f4ecd8; c
 #tut .panel { background: #1c1828; border: 4px solid #ffd84a; box-shadow: 6px 6px 0 #f45f8c; padding: 18px 24px; max-width: 560px; font-size: 22px; }
 #tut .st { font-family: 'Press Start 2P'; font-size: 9px; color: #9a94b0; } #tut .t { font-family: 'Press Start 2P'; font-size: 16px; color: #ffd84a; margin: 8px 0 10px; } #tut .b { line-height: 1.15; }
 #tut button { margin-top: 14px; font-family: 'Press Start 2P'; font-size: 11px; padding: 10px 14px; background: #f45f8c; color: #fff; border: 2px solid #ffd84a; cursor: pointer; }
+#micbtn.talking { box-shadow: 0 0 0 3px #7cf29b, 0 0 12px #7cf29b; }
