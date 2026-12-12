@@ -3,6 +3,12 @@
 // Her back turned -> look down, the laptop says DO EVIL: type the evil mantra (W/A/S/D are pre-filled: the host owns them).
 // She turns around -> the view snaps up, the laptop shows a corporate doc: MASH keys to look busy.
 // Stop typing for ~1.2 s while she faces you -> she notices (api.ext.tick(), once per facing period). Never finishes on its own.
+// People are real cast sprites (/assets/chars16, 16x32 frames, 8 cols x 4 rows: down/left/right/up, col 0 idle):
+// staffA on your left, staffC on your right, La Baddie (smaller, far away) to the right of the whiteboard.
+// A folded note keeps travelling from the left classmate, behind/under your laptop, to the right one.
+// Your arms: /assets/mg/arms.png (made by tools/art/arms.py), frames 60 x 48:
+//   cols 0-2 = LEFT arm rest / press / lift(mash), cols 3-5 = RIGHT arm rest / press / lift; rows 0-2 = light / medium / dark skin.
+//   The variant is picked from api.ext.cid: face colour sampled from the player's chars16 sheet (front idle frame).
 const MANTRAS = ['NO SWEATPANTS PLEASE', 'FREE ROCKY BRO', 'MAMA NEEDS HER BELMONTS', 'BOLO', 'SYNERGY IS EVIL', 'MAKE SPACE FOR CHAOS', 'I OWN THE WHOLE', 'BRO'];
 const SKIP = (ch) => !/[A-Z]/.test(ch) || 'WASD'.includes(ch);
 const BUZZ = ['circle back on the synergy deliverables', 'leverage cross-functional alignment', 'double-click on the north-star KPI', 'hold space for blockers',
@@ -29,7 +35,40 @@ const DOODLES = [
   [['B', ring(166, 19, 5, 6, 10)], ['B', [168, 23, 172, 27]], ['B', [176, 14, 182, 14, 179, 19, 182, 22, 180, 25, 175, 25]]],
 ];
 const BX = 44, BY = 40, BW = 190, BH = 68;   // whiteboard inner rect (world coords)
-const CAM_DOWN = 36;                          // world is 320 x 236, view 320 x 200
+const CAM_DOWN = 36, CAM_UP = 14;             // world is 320 x 236, view 320 x 200 (up: fingertips still peek in at the bottom)
+const AFW = 60, AFH = 48, AS = 1.5;           // arms atlas frame size; drawn at 1.5 world px = 3 screen px per sprite px
+const SKIN_REF = [[255, 212, 186], [232, 172, 124], [146, 94, 62]];   // light / medium / dark (atlas rows), = the ramps' mid tones
+const LEFT_KEYS = new Set([...'QWERTASDFGZXCVB12345'].map((ch) => (/\d/.test(ch) ? 'Digit' : 'Key') + ch).concat(['Backquote', 'Tab', 'CapsLock', 'ShiftLeft', 'ControlLeft', 'AltLeft', 'MetaLeft', 'Escape']));
+const KEY_ROWS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];   // -> keyboard row/col for the key-down highlight
+
+// Player skin: most common warm, mid-luminance colour of the face (front idle frame), skipping transparent,
+// outline-dark and hair pixels (hair = colours of the head in the back-view frame). Returns the atlas row.
+function sampleSkin(im) {
+  const W = (im.width / 8) | 0, H = (im.height / 4) | 0;
+  const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+  const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0);
+  const d = cx.getImageData(0, 0, im.width, im.height).data;
+  const px = (x, y) => { const o = (y * im.width + x) * 4; return [d[o], d[o + 1], d[o + 2], d[o + 3]]; };
+  const rows = (y0) => { const r = []; for (let y = y0; y < y0 + H; y++) for (let x = 0; x < W; x++) if (px(x, y)[3] > 128) { r.push(y); break; } return r; };
+  const hairOf = (y0, n) => { const set = new Set(); for (const y of rows(y0).slice(0, n)) for (let x = 0; x < W; x++) { const p = px(x, y); if (p[3] > 128) set.add(p.slice(0, 3).join()); } return set; };
+  const top = rows(0)[0] || 8;
+  const count = (hair) => {
+    const m = new Map();
+    for (let y = top + 4; y < Math.min(H, top + 12); y++) for (let x = (W >> 1) - 3; x < (W >> 1) + 3; x++) {
+      const [r, g, b, a] = px(x, y); if (a < 128 || hair.has([r, g, b].join())) continue;
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b; if (lum < 50 || lum > 248) continue;
+      if (r - g >= 10 && g - b >= 8 && g - b <= 1.3 * (r - g) + 4) { const k = [r, g, b].join(); m.set(k, (m.get(k) || 0) + 1); }
+    }
+    return m;
+  };
+  let m = count(hairOf(3 * H, 10));
+  if ([...m.values()].reduce((a, b) => a + b, 0) < 3) m = count(hairOf(0, 3));   // bald / hooded: only the very top rows are hair
+  if (!m.size) return 1;
+  const best = [...m.entries()].sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number);
+  let row = 1, bd = 1e9;
+  SKIN_REF.forEach((c, k) => { const dd = (c[0] - best[0]) ** 2 + (c[1] - best[1]) ** 2 + (c[2] - best[2]) ** 2; if (dd < bd) { bd = dd; row = k; } });
+  return row;
+}
 
 export default {
   id: 'notes',
@@ -40,15 +79,27 @@ export default {
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
     const X = api.ext || {}, call = (f) => (typeof X[f] === 'function' ? X[f]() : undefined);
     const facing = () => !!call('facing'), warn = () => !!call('warn');
-    const img = new Image(); img.src = '/assets/chars16/labaddie.png';
+    const sprite = (src) => { const im = new Image(); im.src = src; return im; };
+    const img = sprite('/assets/chars16/labaddie.png'), mateL = sprite('/assets/chars16/staffA.png'), mateR = sprite('/assets/chars16/staffC.png');
+    const arms = sprite('/assets/mg/arms.png');
+    const ok = (im) => im.complete && im.naturalWidth > 0;
+    let skinRow = 1, dead = false;   // medium until the player's sheet says otherwise
+    if (X.cid) {
+      const im = new Image();
+      im.onload = () => { if (dead) return; try { skinRow = sampleSkin(im); } catch (e) { skinRow = 1; } };
+      im.onerror = () => { skinRow = 1; };
+      im.src = `/assets/chars16/${encodeURIComponent(X.cid)}.png`;
+    }
     const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[(Math.random() * a.length) | 0];
 
     // ---- state
     const sv = api.saved || {};
     let ph = sv.ph != null ? sv.ph % MANTRAS.length : (Math.random() * MANTRAS.length) | 0, i = sv.i | 0, sent = sv.sent | 0;
-    let badT = -1e9, doneT = -1e9, doneTxt = '', lastKey = -1e9, keyT = -1e9, hand = 0;
+    let badT = -1e9, doneT = -1e9, doneTxt = '', lastKey = -1e9, keyT = -1e9;
+    const handT = [-1e9, -1e9], upT = [-1e9, -1e9], held = [new Set(), new Set()];   // per hand (0 left, 1 right): last press / release time, keys held
+    let keyHi = null;                                            // [row, col] of the last pressed key, for the key-down highlight
     let wasF = false, wasW = false, fStart = 0, ticked = false, noticedT = -1e9, alarmT = -1e9, shakeT = -1e9, shakeA = 0;
-    let wasWT = 0, curPenCol = PEN.K, cam = CAM_DOWN, hx = BX + BW + 20, ink = 0, wipeT = 0, wipeInk = 0, strokes = [], lastNow = 0, raf = 0, noteNext = 1.5;
+    let wasWT = 0, curPenCol = PEN.K, cam = CAM_DOWN, hx = BX + BW + 30, ink = 0, wipeT = 0, wipeInk = 0, strokes = [], lastNow = 0, raf = 0, noteNext = 1.5;
     let doc = 'Attendees: everyone (mandatory)\nAgenda: alignment, vibes, synergy\n\n', bz = 0, docLines = null;
     const notes = [], parts = [];
     const P = () => MANTRAS[ph];
@@ -131,63 +182,58 @@ export default {
       return pen;
     };
 
+    // La Baddie: far away, so drawn at 3 screen px per sprite px (1.5 world px), standing right of the board
+    const BS = 1.5, BFW = 16 * BS, BFH = 32 * BS;
     const drawBaddie = (now, f, w, pen) => {
-      const feet = 124, top = feet - 64;
-      let row = 3;
+      const feet = 122, top = feet - BFH, x = Math.round(hx - BFW / 2);
+      let row;
       if (f) row = 0;
-      else if (w) row = (now - wasWT) % 900 < 280 ? 3 : 1;
-      else row = 1;   // writing: turned toward the board (left), back mostly to the room
+      else if (w) row = (now - wasWT) % 900 < 280 ? 2 : 1;   // glancing over her shoulder
+      else row = 1;   // writing: turned toward the board (left), back to the room
       const writing = !f && !w && !wipeT;
-      const bob = writing ? (((now / 200) | 0) % 2) : 0;
-      const x = Math.round(hx - 16);
-      if (img.complete && img.naturalWidth) g.drawImage(img, 0, row * 32, 16, 32, x, top + bob, 32, 64);
-      else { R(x + 6, top + 14, 20, 46, '#a8a4b4'); R(x + 7, top + 4, 18, 18, '#a0522d'); }
-      if (writing) {   // arm + telescopic marker reaching the board
-        const sx = hx - 6, sy = top + 36 + bob, dx = pen[0] - sx, dy = pen[1] - sy, d = Math.hypot(dx, dy) || 1, ex = sx + (dx / d) * 11, ey = sy + (dy / d) * 11;
-        line(sx, sy, ex, ey, C.ink, 4); line(sx, sy, ex, ey, '#9a98a6', 2); R(ex - 2, ey - 2, 4, 4, '#f2c9a8');
+      const bob = writing ? (((now / 200) | 0) % 2) * BS : 0;
+      if (ok(img)) g.drawImage(img, 0, row * 32, 16, 32, x, top + bob, BFW, BFH);
+      if (writing) {   // telescopic marker from her hand to the board
+        const sx = x + 6, sy = top + 36 + bob, ex = sx - 4, ey = sy - 3;
+        line(sx, sy, ex, ey, '#2a2a3c', 2); R(ex - 1, ey - 1, 2, 2, '#ffc594');
         line(ex, ey, pen[0], pen[1], '#8a84a0');
         R(pen[0] - 1, pen[1] - 2, 3, 4, C.ink); R(pen[0], pen[1] - 1, 1, 2, curPenCol);
       }
-      if (w) {   // tell: "..." bubble, glance over the shoulder
-        const bx = x + 18, by = top - 14;
-        R(bx, by, 30, 14, C.ink); R(bx + 1, by + 1, 28, 12, C.paper); R(bx + 4, by + 13, 4, 3, C.ink); R(bx + 5, by + 13, 2, 2, C.paper);
-        for (let k = 0; k < 3; k++) if (((now / 220) | 0) % 4 > k) R(bx + 6 + k * 7, by + 6, 3, 3, C.ink);
+      if (w) {   // tell: "..." bubble
+        const bx = x - 14, by = top + 2;
+        R(bx, by, 26, 12, C.ink); R(bx + 1, by + 1, 24, 10, C.paper); R(bx + 18, by + 11, 4, 3, C.ink); R(bx + 19, by + 11, 2, 2, C.paper);
+        for (let k = 0; k < 3; k++) if (((now / 220) | 0) % 4 > k) R(bx + 5 + k * 6, by + 5, 3, 3, C.ink);
       }
-      if (f) {   // alarm burst
-        const t = (now - alarmT) / 700, cx = hx, cy = top + 16;
+      if (f) {   // alarm burst around her head
+        const t = (now - alarmT) / 700, cx = hx, cy = top + 24;
         if (t < 1) {
-          const r0 = 20 + t * 12, r1 = r0 + 9 - t * 4;
+          const r0 = 14 + t * 10, r1 = r0 + 7 - t * 3;
           for (let k = 0; k < 9; k++) { const a = -Math.PI + (k / 8) * Math.PI; line(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, C.red, 2); }
         }
         const pulse = ((now / 160) | 0) % 2;
-        T('!', cx + 1, top - 3 - (t < 1 ? 0 : pulse), 13, C.ink, 'center'); T('!', cx, top - 4 - (t < 1 ? 0 : pulse), 13, C.red, 'center');
+        T('!', cx + 1, top + 13 - (t < 1 ? 0 : pulse), 11, C.ink, 'center'); T('!', cx, top + 12 - (t < 1 ? 0 : pulse), 11, C.red, 'center');
       }
     };
 
-    const classmate = (x, flip, hair, shirt, scr, now, f) => {   // seen from behind-ish, rolling chair, glowing laptop
-      const X0 = flip ? 320 - x - 56 : x, mx = (v) => (flip ? 320 - v : v);
-      const bob = !f && ((now / (170 + x)) | 0) % 2;
-      // laptop screen (further away, faces them and us)
-      const sx = Math.min(mx(x + 6), mx(x + 50)), sw = 44;
-      R(sx - 1, 124, sw + 2, 30, C.ink); R(sx + 1, 126, sw - 2, 26, f ? '#f6f6f4' : scr);
-      for (let k = 0; k < 4; k++) R(sx + 4, 130 + k * 5, 10 + ((k * 13 + x) % 24), 2, f ? '#c4c2cc' : (k % 2 ? C.grn : C.pink));
-      if (f) R(sx + 4, 129, 18, 3, C.ink);
-      // head + shoulders
-      const hx2 = mx(x + 26);
-      R(hx2 - 9, 139 + bob, 18, 22, C.ink); R(hx2 - 11, 141 + bob, 22, 18, C.ink); R(hx2 - 8, 140 + bob, 16, 20, hair); R(hx2 - 10, 142 + bob, 20, 16, hair);
-      R(hx2 - 12, 150 + bob, 3, 5, '#e0b08c'); R(hx2 + 9, 150 + bob, 3, 5, '#e0b08c'); R(hx2 - 6, 158 + bob, 12, 3, '#e0b08c');
-      R(Math.min(mx(x + 4), mx(x + 48)), 158, 44, 22, C.ink); R(Math.min(mx(x + 5), mx(x + 47)), 159, 42, 20, shirt);
-      // chair back + post + star base
-      const cx = mx(x + 26);
-      R(cx - 22, 168, 44, 36, C.ink); R(cx - 21, 169, 42, 34, '#3b3550'); R(cx - 19, 171, 38, 2, '#55507a');
-      R(cx - 2, 204, 4, 10, C.ink); R(cx - 18, 212, 36, 3, C.ink);
-      for (const wx of [-18, -6, 6, 16]) R(cx + wx, 214, 4, 4, '#14111e');
-      return X0;
+    // classmates: real cast sprites at 3 world px (6 screen px) per sprite px: right next to you, seen from behind
+    // in their chairs, their own laptop glowing in front of them
+    const MS = 3, MTOP = 90;
+    const drawMate = (im, cx, row, now, f, scr, seed) => {
+      const sx = cx - 25;   // their laptop screen (further away than they are)
+      R(sx - 1, 116, 52, 32, C.ink); R(sx + 1, 118, 48, 28, f ? '#f6f6f4' : scr);
+      for (let k = 0; k < 4; k++) R(sx + 4 + (k % 2) * 30, 122 + k * 5, 8 + ((k * 13 + seed) % 8), 2, f ? '#c4c2cc' : (k % 2 ? C.grn : C.pink));
+      const bob = !f && row === 3 && ((now / (190 + seed * 7)) | 0) % 2 ? 1 : 0;
+      if (ok(im)) g.drawImage(im, 0, row * 32, 16, 32, cx - 24, MTOP + bob, 16 * MS, 32 * MS);
+      // chair back (hides their legs) + post + star base
+      R(cx - 21, 172, 42, 34, C.ink); R(cx - 23, 174, 46, 30, C.ink);
+      R(cx - 20, 173, 40, 32, '#3b3550'); R(cx - 22, 175, 44, 28, '#3b3550'); R(cx - 18, 175, 36, 2, '#55507a'); R(cx + 18, 177, 2, 24, '#2e2942');
+      R(cx - 3, 206, 6, 8, C.ink); R(cx - 2, 206, 4, 8, '#55507a'); R(cx - 20, 212, 40, 3, C.ink);
+      for (const wx of [-20, -7, 5, 17]) R(cx + wx, 214, 4, 4, '#14111e');
     };
 
     const drawLaptop = (now, f, w) => {
       const jit = now - badT < 140 ? (((now / 30) | 0) % 2 ? 1 : -1) : 0;
-      const L = 70 + jit, T0 = 118;
+      const L = 70 + jit, T0 = 108, KY = T0 + 79;   // KY: top of the keyboard deck
       // screen bezel + hinge
       R(L, T0, 180, 80, C.ink); R(L + 1, T0 + 1, 178, 78, '#34324a'); R(L + 3, T0 + 3, 174, 74, '#0b0a12');
       g.save(); g.beginPath(); g.rect(L + 4, T0 + 4, 172, 70); g.clip();
@@ -195,24 +241,28 @@ export default {
       g.restore();
       if (!f && w && ((now / 140) | 0) % 2) { g.strokeStyle = C.yel; g.lineWidth = 2; g.strokeRect(L + 4, T0 + 4, 172, 70); }
       // keyboard deck (trapezoid, closer = wider)
-      poly([L - 1, 197, L + 181, 197, L + 193, 224, L - 13, 224], C.ink);
-      poly([L, 198, L + 180, 198, L + 191, 223, L - 11, 223], '#b8b4c4');
-      R(L - 11, 222, 202, 1, '#8a8598');
+      poly([L - 1, KY, L + 181, KY, L + 193, KY + 27, L - 13, KY + 27], C.ink);
+      poly([L, KY + 1, L + 180, KY + 1, L + 191, KY + 26, L - 11, KY + 26], '#b8b4c4');
+      R(L - 11, KY + 25, 202, 1, '#8a8598');
       for (let r = 0; r < 4; r++) {
-        const y = 200 + r * 4, inset = 4 - r * 2.6, x0 = L + inset, x1 = L + 180 - inset, kw = (x1 - x0) / 15;
-        for (let k = 0; k < 15; k++) { if (r === 3 && k > 4 && k < 10) continue; R(x0 + k * kw + 1, y, Math.max(2, kw - 2), 3, '#5c586c'); }
-        if (r === 3) R(x0 + 5 * kw + 1, y, kw * 5 - 2, 3, '#5c586c');
+        const y = KY + 3 + r * 4, inset = 4 - r * 2.6, x0 = L + inset, x1 = L + 180 - inset, kw = (x1 - x0) / 15;
+        const key = (k, n) => {
+          const kx = Math.round(x0 + k * kw + 1), kx2 = Math.round(x0 + (k + n) * kw - 1);
+          const dn = keyHi && keyHi[0] === r && k <= keyHi[1] && keyHi[1] < k + n && now - keyHi[2] < 130;
+          R(kx, y + (dn ? 1 : 0), Math.max(2, kx2 - kx), dn ? 2 : 3, dn ? '#3a3648' : '#5c586c');
+        };
+        for (let k = 0; k < 15; k++) { if (r === 3 && k > 4 && k < 10) continue; key(k, 1); }
+        if (r === 3) key(5, 5);
       }
-      R(L + 70, 217, 40, 5, '#a8a4b6');
-      // hands on the keyboard (your pink hoodie sleeves)
-      const press = now - keyT < 90;
-      for (const side of [0, 1]) {
-        const dn = press && hand === side ? 1 : 0, hxp = side ? L + 128 : L + 30;
-        if (side) { poly([hxp + 14, 214, hxp + 26, 210, 274, 236, 246, 236], C.ink); poly([hxp + 15, 215, hxp + 25, 212, 270, 236, 249, 236], C.pink); }
-        else { poly([hxp + 8, 210, hxp + 20, 214, 74, 236, 46, 236], C.ink); poly([hxp + 9, 212, hxp + 19, 215, 71, 236, 50, 236], C.pink); }
-        R(hxp, 203 + dn, 28, 12, C.ink); R(hxp + 1, 204 + dn, 26, 10, '#f2c9a8');
-        for (let k = 0; k < 4; k++) R(hxp + 2 + k * 6 + (side ? 2 : 0), 201 + dn + (k === 1 || k === 2 ? -1 : 0), 4, 5, k === (((now / 70) | 0) % 4) && press ? '#e8b896' : '#f2c9a8');
-        R(side ? hxp - 3 : hxp + 26, 207 + dn, 5, 5, '#f2c9a8');   // thumbs
+      R(L + 70, KY + 20, 40, 5, '#a8a4b6');
+      // your arms (atlas sprites at 3 screen px per sprite px): press while a key on that side is down, then a quick lift
+      if (ok(arms)) {
+        for (const side of [0, 1]) {
+          const t = now - handT[side], tu = now - Math.max(upT[side], handT[side] + 90);
+          const fr = held[side].size || t < 90 ? 1 : tu < 140 ? 2 : 0;   // press -> lift (rebound / mash) -> rest
+          const fx = side ? L + 176 - AFW * AS : L + 4;
+          g.drawImage(arms, (side * 3 + fr) * AFW, skinRow * AFH, AFW, AFH, fx, KY - 3, AFW * AS, AFH * AS);
+        }
       }
     };
 
@@ -291,12 +341,26 @@ export default {
     const drawNote = (x, y, col = C.paper) => { R(x, y, 18, 12, C.ink); R(x + 1, y + 1, 16, 10, col); line(x + 1, y + 1, x + 8, y + 6, '#c8bc98'); line(x + 16, y + 1, x + 9, y + 6, '#c8bc98'); R(x + 9, y + 8, 6, 1, C.red); R(x + 3, y + 8, 4, 1, C.pink); };
 
     // ---- input
+    const sideOf = (e) => {
+      if (e.code) return LEFT_KEYS.has(e.code) ? 0 : (e.code === 'Space' ? (handT[0] < handT[1] ? 0 : 1) : 1);
+      const ch = (e.key || '').toUpperCase(); return ch.length === 1 && 'QWERTASDFGZXCVB12345`'.includes(ch) ? 0 : 1;
+    };
+    const keyPos = (e) => {
+      if (e.code === 'Space' || e.key === ' ') return [3, 7];
+      const ch = (e.key || '').toUpperCase();
+      for (let r = 0; r < KEY_ROWS.length; r++) { const k = KEY_ROWS[r].indexOf(ch); if (k >= 0 && ch.length === 1) return r === 3 ? [3, k < 5 ? k : k + 5] : [r, k + 1 + (r > 1 ? 1 : 0)]; }
+      return null;
+    };
     const off = api.onKey((e, down) => {
-      if (!down || e.repeat) return;
+      const side = sideOf(e), id = e.code || e.key;
+      if (!down) { for (const h of [0, 1]) if (held[h].delete(id)) upT[h] = performance.now(); return; }
+      if (e.repeat) return;
       if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
       const now = performance.now();
+      handT[side] = now; held[side].add(id);
+      const kp = keyPos(e); if (kp) keyHi = [kp[0], kp[1], now];
       if (facing()) {   // look busy: hacker-typer the corporate doc
-        lastKey = now; keyT = now; hand ^= 1;
+        lastKey = now; keyT = now;
         const n = 3 + ((Math.random() * 4) | 0);
         for (let k = 0; k < n; k++) { doc += BUZZ[bz]; bz = (bz + 1) % BUZZ.length; }
         if (doc.length > 900) doc = doc.slice(doc.length - 700);
@@ -305,13 +369,13 @@ export default {
       }
       if (e.key.length !== 1) return;
       const k = e.key.toUpperCase(); if (!/[A-Z]/.test(k)) return;
-      lastKey = now; keyT = now; hand ^= 1;
+      lastKey = now; keyT = now;
       if (now - doneT < 380) return;
       if (k !== P()[i]) { badT = now; api.sfx.bonk(); return; }
       i++; api.sfx.pop(); skip();
       if (i >= P().length) {
         call('noteDone'); sent++; doneT = now; doneTxt = P(); api.sfx.twinkle(); api.say(SAY_DONE[sent % SAY_DONE.length]);
-        notes.push({ x: 150, y: 176, seg: 1, wait: 0, mine: true });
+        notes.push({ x: 150, seg: 1, wait: 0, mine: true });
         for (let q = 0; q < 14; q++) parts.push({ x: 160 + rnd(-60, 60), y: 150, vx: rnd(-40, 40), vy: rnd(-90, -30), t: now, col: pick([C.pink, C.yel, C.grn, C.red]) });
         let n; do n = (Math.random() * MANTRAS.length) | 0; while (n === ph); ph = n; i = 0; skip();
       }
@@ -319,7 +383,7 @@ export default {
     });
 
     // ---- loop
-    const STOPS = [-20, 34, 290, 340];
+    const NL = 46, NR = 256, NY = 164;   // note: held by the left classmate -> slides behind your laptop -> held by the right one
     const frame = (now) => {
       const dt = Math.min(0.05, (now - (lastNow || now)) / 1000); lastNow = now;
       const f = facing(), w = !f && warn();
@@ -338,7 +402,7 @@ export default {
       if (busy) ink += 70 * dt;
       let pen = [BX + 20, BY + 30];
       // camera
-      const target = f ? 0 : CAM_DOWN;
+      const target = f ? CAM_UP : CAM_DOWN;
       cam += (target - cam) * Math.min(1, dt * (f ? 22 : 9));
       const sh = now - shakeT < 260 ? shakeA : 0;
       const ox = sh ? Math.round(rnd(-sh, sh)) : 0, oy = sh ? Math.round(rnd(-sh, sh)) : 0;
@@ -347,24 +411,25 @@ export default {
       pen = drawRoom(now, f);
       // which pen colour is active
       { let left = ink; curPenCol = PEN.K; for (const s of strokes) { curPenCol = s.c; left -= s.L; if (left <= 0) break; } }
-      // front-row heads (other attendees, far away)
-      for (const [x, y, hc] of [[30, 106, '#2a2238'], [52, 110, '#6b3a2a'], [288, 110, '#3a2a1c'], [308, 104, '#c8a040']]) { R(x - 6, y - 7, 12, 14, C.ink); R(x - 7, y - 6, 14, 12, C.ink); R(x - 5, y - 6, 10, 12, hc); R(x - 6, y - 5, 12, 10, hc); R(x - 10, y + 6, 20, 10, C.ink); R(x - 9, y + 7, 18, 9, '#55507a'); }
       drawBaddie(now, f, w, pen);
-      classmate(2, false, '#2a1c14', '#6e9ef0', '#14202a', now, f);
-      classmate(2, true, '#e8c060', '#7cb87c', '#1c1428', now, f);
-      // lap (jeans)
-      R(0, 222, 320, 14, '#1c1828'); R(40, 223, 240, 13, '#3b5a8a'); R(80, 226, 50, 3, '#4a6ca0'); R(190, 226, 50, 3, '#4a6ca0');
-      // notes being passed along under the table (behind your laptop)
-      noteNext -= dt; if (noteNext <= 0) { noteNext = rnd(3, 5); notes.push({ x: -20, y: 176, seg: 0, wait: 0 }); }
+      // notes: spawn every few seconds at the left classmate, in both modes
+      noteNext -= dt; if (noteNext <= 0) { noteNext = rnd(3, 5); notes.push({ x: NL, seg: 0, wait: 0.9 }); }
       for (let k = notes.length - 1; k >= 0; k--) {
         const n = notes[k];
         if (n.wait > 0) n.wait -= dt;
-        else { const goal = STOPS[n.seg + 1]; n.x += Math.sign(goal - n.x) * Math.min(Math.abs(goal - n.x), 120 * dt); if (Math.abs(goal - n.x) < 0.5) { n.seg++; n.wait = 0.7; } }
-        if (n.seg >= STOPS.length - 1) { notes.splice(k, 1); continue; }
-        const ny = n.y + (n.wait > 0 ? 0 : (((now / 90) | 0) % 2));
-        drawNote(n.x, ny, n.mine ? '#ffe9f0' : C.paper);
-        if (n.wait > 0 || n.x < 60 || n.x > 262) { const hxn = n.x < 160 ? n.x - 6 : n.x + 18; R(hxn, ny + 4, 8, 6, C.ink); R(hxn + 1, ny + 5, 6, 4, '#e0b08c'); }   // a classmate's hand
+        else if (n.seg === 0) { n.x = Math.min(NR, n.x + 110 * dt); if (n.x >= NR) { n.seg = 1; n.wait = 0.9; } }
+        else { notes.splice(k, 1); }
       }
+      const handing = notes.some((n) => n.seg === 0 && !n.mine && (n.wait > 0 || n.x < NL + 30));
+      const taking = notes.some((n) => n.seg === 1 || n.x > NR - 30);
+      drawMate(mateL, 30, handing ? 2 : 3, now, f, '#14202a', 3);
+      drawMate(mateR, 290, taking ? 1 : 3, now, f, '#1c1428', 11);
+      for (const n of notes) {
+        const ny = NY + (n.wait > 0 ? 0 : (((now / 90) | 0) % 2));
+        drawNote(Math.round(n.x), ny, n.mine ? '#ffe9f0' : C.paper);
+      }
+      // lap (jeans)
+      R(0, 212, 320, 24, '#1c1828'); R(40, 213, 240, 23, '#3b5a8a'); R(80, 218, 50, 3, '#4a6ca0'); R(190, 218, 50, 3, '#4a6ca0');
       drawLaptop(now, f, w);
       // celebration particles
       for (let k = parts.length - 1; k >= 0; k--) { const p = parts[k], t = (now - p.t) / 1000; if (t > 0.9) { parts.splice(k, 1); continue; } R(p.x + p.vx * t, p.y + p.vy * t + 120 * t * t, 2, 2, p.col); }
@@ -382,8 +447,8 @@ export default {
       raf = requestAnimationFrame(frame);
     };
     api.say('Pssst. Pass it on. Only while she is not looking.');
-    c.__st = () => ({ next: P()[i], sent, mantra: P(), i, facing: facing(), ticked });
+    c.__st = () => ({ next: P()[i], sent, mantra: P(), i, facing: facing(), ticked, skin: ['light', 'medium', 'dark'][skinRow], notes: notes.length });
     raf = requestAnimationFrame(frame);
-    return { destroy() { cancelAnimationFrame(raf); off(); c.remove(); } };
+    return { destroy() { dead = true; cancelAnimationFrame(raf); off(); c.remove(); } };
   },
 };
