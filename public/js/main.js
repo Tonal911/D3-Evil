@@ -23,7 +23,7 @@ async function loadAll() {
   const jobs = [load('map', '/assets/map.png'), load('rocky', '/assets/rocky.png'), load('cat', '/assets/caterpillar.png'), load('catboss', '/assets/caterpillar_boss.png'), load('bat', '/assets/batman_tiny.png'), load('items', '/assets/items.png')];
   for (const cid of new Set([...Object.keys(meta), ...Object.keys(CHARS)])) {
     jobs.push(load('c_' + cid, `/assets/chars/${cid}.png`), load('p_' + cid, `/assets/portraits/${cid}.png`), load('n_' + cid, `/assets/chars16/${cid}.png`), load('np_' + cid, `/assets/chars16/${cid}_power.png`));
-    if (meta[cid].power) jobs.push(load('cp_' + cid, `/assets/chars/${cid}_power.png`));
+    if (meta[cid] && meta[cid].power) jobs.push(load('cp_' + cid, `/assets/chars/${cid}_power.png`));
   }
   await Promise.all(jobs);
 }
