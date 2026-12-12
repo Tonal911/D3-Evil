@@ -47,3 +47,11 @@
 11. **Music**: try a purely rhythmic version: light, high-end percussion (hats/shakers/rim), no deep kicks, few melodic notes, so it
    doesn't fight conversation. Current music adds stress that tips into confusion.
 12. **Fog of war**: less dark, more of a deep brown, softer edge contrast. Still can't see through it, but easier to orient.
+13. **Lobby flow / starting days.**
+   - The first person in the room is the **host** (shown in the lobby; passes to the next person if they leave).
+     Everyone picks a character while waiting; only the host sees **Start the week** and decides when the lobby is full.
+     (Today anyone can click Start, even before picking a character.)
+   - After a day ends, don't drop back to a "Start Tuesday" screen:
+     - **Ready-up:** a "Ready for tomorrow" button bottom-right for every player; the next day starts when everyone has clicked it
+       (or the host forces it).
+     - **Auto-roll toggle** in the lobby/main menu (host setting): if on, the next day starts automatically after the end-of-day recap.
