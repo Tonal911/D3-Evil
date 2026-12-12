@@ -69,3 +69,13 @@
    - Charities: small symbol + a few readable words ("Save the Kids", "Clean Water", "Food Bank"...).
    - Move the tax write-off into the rows as a moving target (instead of a fixed safe in the corner).
    - Use real sprites (kids/booths in the cast's sprite style) instead of the rough pixel drawings.
+17. **Steal God's Stapler:** the game only starts when you click a START button placed just to the LEFT of where your pointer is
+   (so you begin from a fixed, deliberate position).
+18. **Workshop notes game, rebuilt as a scene** (replaces the red-light/green-light version; user will send a sketch):
+   - First-person-ish scene: everyone in rolling chairs in the workshop room, a laptop on your lap, La Baddie up front explaining things.
+   - Laptop screen shows a note-taking / Figma / FigJam-style app (draw sprites for it).
+   - Paper notes slide in from the LEFT, next to your laptop, and slide out to the RIGHT (passed along); you scribble on them as they pass.
+   - When La Baddie is LOOKING: pretend to work, i.e. mash random keys so the laptop "types" in the work app.
+   - When she TURNS AROUND: the screen goes black with "DO EVIL", and you type the shown **evil mantra** exactly; each finished mantra
+     adds a small amount to the evil meter.
+   - Getting caught = typing a mantra (or the screen still black) when she turns back.
