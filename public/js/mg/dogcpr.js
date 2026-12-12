@@ -1,4 +1,4 @@
-// Dog CPR: Space on the ~110bpm beat for 15 compressions on a perfectly healthy dog, then 2 timed nose boops (Enter).
+// Dog CPR: Space on the ~110bpm beat for 15 compressions on a perfectly healthy dog, then 2 timed nose boops (also Space: one key the whole way).
 export default {
   id: 'dogcpr',
   mount(root, api) {
@@ -22,7 +22,7 @@ export default {
         S.last = k; S.n++; S.squish = t; api.sfx.step(); save();
         if (S.n % 5 === 0) api.say(lines[(S.n / 5) % lines.length | 0]);
         if (S.n >= NEED) { S.boopT = t; api.say('Now the nose. Boop with intention.'); }
-      } else if (e.key === 'Enter' && S.n >= NEED) {
+      } else if (e.key === ' ' && S.n >= NEED) {
         if (S.ring(t) > 13) return api.mistake('THAT WAS HIS EYE');
         S.b++; S.fx = t; S.boopT = t + 300; api.sfx.twinkle(); save();
         if (S.b >= 2) { S.done = true; api.say("He's alive! (He was always alive.)"); api.sfx.clap(); setTimeout(() => api.done(), 500); }
@@ -60,7 +60,7 @@ export default {
         g.strokeStyle = '#ffd84a'; g.setLineDash([2, 2]); g.beginPath(); g.arc(266, 119, 13, 0, 7); g.stroke(); g.setLineDash([]);
         if (t - S.fx < 400) { g.fillStyle = '#f45f8c'; g.fillText('BOOP!', 266, 84); }
         R('#1c1828', 0, 178, 320, 22); g.fillStyle = '#f4ecd8';
-        g.fillText(`ENTER WHEN RING HITS NOSE  ${S.b}/2`, 160, 192);
+        g.fillText(`SPACE WHEN RING HITS NOSE  ${S.b}/2`, 160, 192);
       }
       raf = requestAnimationFrame(draw);
     };

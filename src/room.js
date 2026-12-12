@@ -238,11 +238,12 @@ export class GameRoom extends DurableObject {
     // MONDAY: one hour of team building. 1) synchronized clap x3  2) spaghetti tower
     if (c.step === 0 && this.now > c.next) { this.say(host, "Welcome to Monday! Team building hour. First: the SYNC CLAP. Everyone in your pod claps at EXACTLY the same time.", 'shout'); c.step = 1; c.next = this.now + 5; }
     else if (c.step === 1 && this.now > c.next) {
-      if (c.round > 0) this.scoreClap();
       if (c.round >= 3) { c.step = 2; c.next = this.now + 2; return; }
       c.round++; c.claps = new Map(); c.clapAt = this.now + 3;
       this.ev({ k: 'clapcue', in: 3000, round: c.round });
-      for (const e of this.ents.values()) if (e.kind === 'res' && e.ctrl === 'ai') c.claps.set(e.id, (Math.random() + Math.random() - 1) * (e.cid === 'jeffonica' ? 400 : 180));
+      for (const e of this.ents.values()) if (e.kind === 'res' && e.ctrl === 'ai') { const off = (Math.random() + Math.random() - 1) * (e.cid === 'jeffonica' ? 400 : 160); c.claps.set(e.id, off); this.pending.push({ at: c.clapAt + off / 1000, fn: () => this.say(e, '*CLAP*') }); }
+      this.pending.push({ at: c.clapAt, fn: () => this.ev({ k: 'fx', fx: 'applause', x: 8.5, y: 52 }) });
+      this.pending.push({ at: c.clapAt + 1.3, fn: () => { if (this.checkin) { this.scoreClap(); this.checkin.scored = this.checkin.round; } } });
       c.next = this.now + 5;
     }
     else if (c.step === 2 && this.now > c.next) {
@@ -274,7 +275,7 @@ export class GameRoom extends DurableObject {
       c.bump += lazy * 6 + (grade === 'chaos' ? 3 : 0);
       msgs.push(`Pod ${i + 1}: ${grade}`);
     });
-    this.ev({ k: 'fx', fx: 'applause', x: 8.5, y: 52 }); this.toast(`CLAP ${c.round}: ${msgs.join(' · ')}`, 'info');
+    this.toast(`CLAP ${c.round}: ${msgs.join(' · ')}`, 'info');
   }
   briefingSpots() {
     const out = []; const a = AREAS.briefing;
@@ -529,7 +530,7 @@ export class GameRoom extends DurableObject {
   updateStress(dt) {
     if (this.now < this.boloUntil) return;
     if (this.stressDebt > 0) { const d = this.stressDebt; this.stressDebt = 0; this.bumpStress(d); }
-    this.stress = Math.max(0, this.stress - dt * 0.32);
+    this.stress = Math.max(0, this.stress - dt * 0.6);
     const L = stressLevel(this.stress); if (L < this.lastStressL) this.lastStressL = L;
     if (this.alarmEndsAt && this.now > this.alarmEndsAt) { this.alarmEndsAt = 0; this.fireAlarm(); }
   }
@@ -667,7 +668,7 @@ export class GameRoom extends DurableObject {
   detect() {
     if (this.now < this.boloUntil) return;
     const L = stressLevel(this.stress);
-    const residents = [...this.ents.values()].filter((e) => e.kind === 'res' && (e.mode === 'evil' || (L >= 3 && e.moving && e.ctrl === 'human')) && !e.jail && !e.hidden && (e.cid !== 'suster' || this.now < e.exposedUntil) && this.now > e.brazenUntil);
+    const residents = [...this.ents.values()].filter((e) => e.kind === 'res' && e.mode === 'evil' && !e.jail && !e.hidden && this.now > (e.shadowUntil || 0) && (e.cid !== 'suster' || this.now < e.exposedUntil) && this.now > e.brazenUntil);
     if (!residents.length) return;
     for (const f of this.ents.values()) {
       if (f.kind !== 'fac' || this.now < f.stunUntil || f.ai.s === 'hr' || f.ai.s === 'pitch') continue;
@@ -695,6 +696,7 @@ export class GameRoom extends DurableObject {
   }
 
   spot(f, r) {
+    if (f.cid === 'wgj') return;   // she runs the Fishbowl now
     const fresh = f.ai.s !== 'chase' || f.ai.target !== r.id;
     f.ai = { s: 'chase', target: r.id, seenAt: this.now, last: { x: r.x, y: r.y }, repath: 0 };
     r.lastSpotted = this.now;
@@ -707,7 +709,7 @@ export class GameRoom extends DurableObject {
   catch_(f, r) {
     if (this.now < this.boloUntil) return;
     if (r.cid === 'suster') { this.say(f, "Oh. Suster. You're staff. Carry on."); f.ai = { s: 'idle', t: this.now + 2 }; return; }
-    this.bumpStress(3);
+    if (r.cid === 'papa' && this.now < (r.shadowUntil || 0)) { f.ai = { s: 'idle', t: this.now + 3 }; return; }
     if (r.cid === 'mama' && Math.random() < 0.05) {
       this.ev({ k: 'fx', fx: 'twinkle', x: r.x, y: r.y }); this.say(r, '✨ granddaughter twinkle ✨'); this.say(f, 'Aww. Okay, go.');
       f.stunUntil = this.now + 2.5; f.ai = { s: 'idle', t: 0 }; return;
@@ -715,8 +717,10 @@ export class GameRoom extends DurableObject {
     if (r.cid === 'papa') {
       this.say(f, 'Oh, Papa! Of course. ...I will just walk with you for a bit.');
       r.shadowUntil = this.now + 20; f.ai = { s: 'shadow', target: r.id, until: this.now + 20 };
-      this.toast('Papa is being SHADOWED. Stay away from Papa.', 'warn'); return;
+      for (const o of this.ents.values()) if (o !== f && o.kind === 'fac' && o.ai.target === r.id) o.ai = { s: 'idle', t: this.now + 2 };
+      this.toast('Papa is being SHADOWED for 20s. Stay away from Papa.', 'warn'); return;
     }
+    this.bumpStress(2);
     let base = this.phase === 'finale' ? 14 : 30;
     const papa = this.byCid('papa'); if (papa && dist(papa, r) < 4) { base += 15; this.toast(`${CHARS[r.cid].name} caught near Papa: guilt by association (+15s)`, 'warn'); }
     if (f.cid === 'god') { base *= 2; this.ev({ k: 'fx', fx: 'lightning', x: r.x, y: r.y }); this.say(f, pick(LINES.godcatch), 'shout'); }
@@ -736,7 +740,7 @@ export class GameRoom extends DurableObject {
     const spot = room === 'fishbowl' ? FISHBOWL_IN : QUIET_IN;
     this.teleport(r, spot.x + rnd(-1, 1), spot.y + rnd(-0.3, 0.3));
     r.hold = false; r.prog = null; r.dishProg = 0;
-    const qs = [...HR_QUESTIONS].sort(() => Math.random() - 0.5).slice(0, room === 'fishbowl' ? 3 : 2);
+    const qs = [...HR_QUESTIONS].sort(() => Math.random() - 0.5).slice(0, room === 'fishbowl' ? 5 : 2);
     r.jail = { room, until: this.now + secs, start: this.now, q: qs, qi: 0, freedBySuster: room !== 'fishbowl' };
     if (room === 'fishbowl') {
       this.meter = Math.max(0, this.meter - GAIN.caughtPenalty); this.caughtToday++; this.stat(r, 'fishbowl');
@@ -751,8 +755,8 @@ export class GameRoom extends DurableObject {
   answer(r, i) {
     const j = r.jail; const q = j.q[j.qi]; if (!q) return;
     const w = this.byCid('wgj');
-    if (i === q[2]) { j.until -= 7; if (w && j.room === 'fishbowl') this.say(w, pick(['Love that.', 'So aligned.', 'I feel that.'])); }
-    else { j.until += 4; if (j.room === 'fishbowl') this.ev({ k: 'fx', fx: 'applause', x: r.x, y: r.y }); if (w && j.room === 'fishbowl') this.say(w, '*APPLAUSE* ...hm.'); }
+    if (i === q[2]) { j.until = Math.max(this.now + 1, j.until - (j.room === 'fishbowl' ? 5 : 3)); if (w && j.room === 'fishbowl') this.say(w, pick(['Love that.', 'So aligned.', 'I feel that.'])); }
+    else { j.until += 3; if (j.room === 'fishbowl') this.ev({ k: 'fx', fx: 'applause', x: r.x, y: r.y }); if (w && j.room === 'fishbowl') this.say(w, '*APPLAUSE* ...hm.'); }
     j.qi++;
     if (r.owner) this.send(r.owner, { t: 'hr', room: j.room, q: j.q[j.qi] || null, qi: j.qi, n: j.q.length, until: Math.max(0, j.until - this.now), correct: i === q[2] });
   }
@@ -760,15 +764,14 @@ export class GameRoom extends DurableObject {
   updateJail(e) {
     const j = e.jail;
     if (j.room !== 'fishbowl') { if (this.now >= j.until) this.release(e); return; }
-    if (this.now >= j.until + 25) { this.release(e, 'Suster-Chan slipped you a keycard.'); return; }
-    if (this.now >= j.until && j.ready !== true) { j.ready = true; if (e.owner) this.send(e.owner, { t: 'toast', text: 'Waiting for Suster-Chan to come free you...', kind: 'info' }); }
+    if (this.now >= j.until) { this.release(e, 'One-on-one complete. Go be a leader.'); return; }
   }
 
   release(e, why = null) {
     const out = e.jail && e.jail.room === 'fishbowl' ? FISHBOWL_OUT : QUIET_OUT;
     e.jail = null; this.teleport(e, out.x, out.y);
     if (e.owner) this.send(e.owner, { t: 'hr', done: true, why });
-    if (![...this.ents.values()].some((o) => o.jail && o.jail.room === 'fishbowl')) { const w = this.byCid('wgj'); if (w && w.ai.s === 'hr') w.ai = { s: 'idle', t: 0 }; }
+    
   }
 
   // ---------------------------------------------------------------- powers
@@ -1038,7 +1041,7 @@ export class GameRoom extends DurableObject {
     const required = [...this.ents.values()].filter((e) => e.kind === 'res' && e.ctrl === 'human' && !e.jail && !e.hidden);
     const present = required.filter((e) => dist(e, C) < 2.6);
     T.required = required.map((e) => e.id); T.present = present.map((e) => e.id);
-    this.stress = Math.min(100, this.stress + dt * 1.6);            // the closer to freedom, the more frantic they get
+    this.stress = Math.min(100, this.stress + dt * 0.8);            // the closer to freedom, the more frantic they get
     if (!required.length || present.length < required.length) { T.cur = null; return; }
     if (T.cur && this.now > T.cur.until) {
       const ok = required.every((e) => T.cur.hits.has(e.id)) && !T.cur.miss;
@@ -1148,6 +1151,7 @@ export class GameRoom extends DurableObject {
 
   aiFac(e, dt) {
     if (e.awayUntil) { if (this.now < e.awayUntil) { e.hidden = true; e.moving = false; return; } e.awayUntil = 0; e.hidden = false; e.susUntil = this.now + 60; this.teleport(e, 12.5, 41.5); this.say(e, "I'm back. I'm feeling MUCH better. And suspicious.", 'shout'); }
+    if (e.cid === 'wgj' && (this.phase === 'work' || this.phase === 'finale')) { if (e.ai.s !== 'hr') e.ai = { s: 'hr', path: null }; }
     if (this.ballad && this.now < this.ballad.until) { const j = this.ents.get(this.ballad.id); if (j && dist(j, e) < 8) { e.moving = false; e.fa = Math.atan2(j.y - e.y, j.x - e.x); e.dir = dirFrom(j.x - e.x, j.y - e.y, e.dir); return; } }
     this.inspectSaved(e);
     if (stressLevel(this.stress) >= 4 && Math.random() < dt / 6) this.say(e, pick(['*chugs coffee*', '*CHUGS COFFEE*', 'MORE COFFEE.', 'I HAVE NEVER BEEN MORE AWAKE.']), 'shout');

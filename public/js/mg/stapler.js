@@ -10,21 +10,23 @@ export default {
     c.style.cssText = 'width:640px;height:400px;image-rendering:pixelated;display:block;cursor:crosshair';
     root.appendChild(c); const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
     const R = api.rng || Math.random, SP = 100, held = new Set();
-    let trail = [[0, 100]], tip = { x: 18, y: 100 }, tgt = null, carry = !!(api.saved && api.saved.carry), lifted = false, phaseEnd = 0, t = 0, last = 0, raf = 0, fin = false, inv = 0, li = 0;
+    let started = !!(api.saved && api.saved.carry), trail = [[0, 100]], tip = { x: 18, y: 100 }, tgt = null, carry = !!(api.saved && api.saved.carry), lifted = false, phaseEnd = 0, t = 0, last = 0, raf = 0, fin = false, inv = 0, li = 0;
     if (carry) tip = { x: 18, y: 100 };
     const T = (s, x, y, sz, col, al = 'center', f = 'Press Start 2P') => { g.font = `${sz}px '${f}'`; g.fillStyle = col; g.textAlign = al; g.fillText(s, x, y); };
     const reset = (msg, say) => { api.mistake(msg); api.say(say); tip = { x: 18, y: 100 }; trail = [[0, 100]]; tgt = null; held.clear(); inv = performance.now() + 500; if (carry) { carry = false; api.progress(0.1, { carry: false }); } };
+    const BTN = { x: 2, y: 88, w: 30, h: 24 };   // START sits where the grabber begins, to the left
     const grab = () => {
-      if (fin || carry || Math.hypot(tip.x - ST.x, tip.y - ST.y) > 12) return;
+      if (!started || fin || carry || Math.hypot(tip.x - ST.x, tip.y - ST.y) > 12) return;
       if (!lifted) { api.mistake('HE NOTICED'); api.say('Hm? ...No. Nobody touches the stapler.'); tip.x -= 30; tgt = null; return; }
       carry = true; api.sfx.pop(); api.progress(0.5, { carry: true }); api.say('Got it! Now ease it back. Gently. He is omniscient-ish.');
     };
     const off = api.onKey((e, down) => {
+      if (!started) { if (down && (e.key === ' ' || e.key === 'Enter')) started = true; return; }
       if (e.key.startsWith('Arrow')) { tgt = null; down ? held.add(e.key) : held.delete(e.key); }
       else if (down && (e.key === ' ' || e.key === 'Enter')) grab();
     });
     const xy = (e) => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * 320 / r.width, y: (e.clientY - r.top) * 200 / r.height }; };
-    const mm = (e) => { tgt = xy(e); }, md = (e) => { tgt = xy(e); grab(); };
+    const mm = (e) => { if (started) tgt = xy(e); }, md = (e) => { const p = xy(e); if (!started) { if (p.x >= BTN.x && p.x <= BTN.x + BTN.w && p.y >= BTN.y && p.y <= BTN.y + BTN.h) { started = true; api.sfx.pop(); } return; } tgt = p; grab(); };
     c.addEventListener('mousemove', mm); c.addEventListener('mousedown', md);
     const draw = (now) => {
       const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now; t += dt;
@@ -61,6 +63,7 @@ export default {
       g.fillStyle = '#1c1828'; g.fillRect(jx - 5, jy - 5, 10, 10); g.fillStyle = Math.hypot(tip.x - ST.x, tip.y - ST.y) < 12 && !carry ? '#7cf29b' : '#ffd84a'; g.fillRect(jx - 3, jy - 3, 6, 6);
       if (carry) { g.fillStyle = '#1c1828'; g.fillRect(jx - 12, jy + 4, 24, 9); g.fillStyle = '#ff6b6b'; g.fillRect(jx - 11, jy + 5, 22, 4); }
       T(carry ? 'BACK TO THE LEFT EDGE' : 'REACH, WAIT, SPACE TO GRAB', 120, 196, 5, '#fbf6ea');
+      if (!started) { g.fillStyle = 'rgba(28,24,40,.45)'; g.fillRect(0, 0, 320, 200); const pulse = Math.sin(now / 200) > 0; g.fillStyle = '#1c1828'; g.fillRect(BTN.x - 1, BTN.y - 1, BTN.w + 2, BTN.h + 2); g.fillStyle = pulse ? '#7cf29b' : '#5bd67d'; g.fillRect(BTN.x, BTN.y, BTN.w, BTN.h); T('GO', BTN.x + BTN.w / 2, BTN.y + 15, 7, '#1c1828'); T('CLICK GO TO START (FROM THE LEFT)', 170, 104, 7, '#fbf6ea'); }
       raf = requestAnimationFrame(draw);
     };
     api.say(LINES[(Math.random() * 3) | 0]);

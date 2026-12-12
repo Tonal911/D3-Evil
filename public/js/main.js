@@ -90,7 +90,7 @@ function onSnap(m) {
     let o = S.ents.get(id); if (!o) { o = { id, cid }; S.ents.set(id, o); }
     Object.assign(o, { sx: x / 100, sy: y / 100, dir, anim, fl, fa: fa / 100, fp });
     if (id === S.myEid) {
-      if (!local.active || fp !== local.fp) { local.x = x / 100; local.y = y / 100; local.fp = fp; local.active = true; local.dir = dir; }
+      if (!local.active || fp !== local.fp) { if (local.active) keys.clear(); local.x = x / 100; local.y = y / 100; local.fp = fp; local.active = true; local.dir = dir; }
     }
   }
   for (const ev of m.ev || []) onEvent(ev);
@@ -286,14 +286,14 @@ function openNearestMinigame() {
   if (nearSink()) return startMg('dish', { kind: 'dish' }, null);
 }
 function startMg(id, open, saved, ext = {}) {
-  initAudio(); if (open.kind !== 'tb' && open.kind !== 'team') send({ t: 'mg', ev: 'open', ...open }); mgKind = open;
+  keys.clear(); initAudio(); if (open.kind !== 'tb' && open.kind !== 'team') send({ t: 'mg', ev: 'open', ...open }); mgKind = open;
   mountMinigame(id, {
     saved, ext: { ritual: open.i || 0, ...ext },
     noBail: open.kind === 'notes' || open.kind === 'tb',
     noIntro: open.kind === 'notes' || open.kind === 'tb' || open.kind === 'team',
     onProgress: (p, st) => { if (open.kind === 'task') mgCache[open.n] = st; const now = performance.now(); if (now - mgSendT > 400) { mgSendT = now; send({ t: 'mg', ev: 'progress' }); } },
-    onDone: () => { if (open.kind !== 'tb' && open.kind !== 'team') send({ t: 'mg', ev: 'done' }); if (open.kind === 'task') delete mgCache[open.n]; mgKind = null; },
-    onClose: () => { if (open.kind === 'team') ritualOpen = false; else send({ t: 'mg', ev: 'close' }); mgKind = null; },
+    onDone: () => { keys.clear(); if (open.kind !== 'tb' && open.kind !== 'team') send({ t: 'mg', ev: 'done' }); if (open.kind === 'task') delete mgCache[open.n]; mgKind = null; },
+    onClose: () => { keys.clear(); if (open.kind === 'team') ritualOpen = false; else send({ t: 'mg', ev: 'close' }); mgKind = null; },
   });
 }
 let notesOpen = false; let clapCue = null;
@@ -329,6 +329,7 @@ function showFlap(d) {
 
 // ------------------------------------------------------------------ HR minigame
 function onHR(m) {
+  keys.clear();
   const box = $('#hr');
   if (m.done) { box.classList.add('hidden'); S.hr = null; if (m.why) toast(m.why, 'good'); return; }
   S.hr = m;

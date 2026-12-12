@@ -55,7 +55,7 @@ export async function mountMinigame(id, opts) {
     if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'enter', 'tab'].includes(k)) e.preventDefault();
     e.stopPropagation();
   };
-  cur.ku = (e) => { if (current !== cur) return; for (const f of subs) f(e, false); e.stopPropagation(); };
+  cur.ku = (e) => { if (current !== cur) return; for (const f of subs) f(e, false); };   // let keyup through so the game never thinks a key is still held
   addEventListener('keydown', cur.kd, true); addEventListener('keyup', cur.ku, true);
   const api = {
     saved: opts.saved || null,
