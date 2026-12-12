@@ -22,7 +22,7 @@ async function loadAll() {
   meta = await (await fetch('/assets/chars_meta.json')).json();
   const jobs = [load('map', '/assets/map.png'), load('rocky', '/assets/rocky.png'), load('cat', '/assets/caterpillar.png'), load('catboss', '/assets/caterpillar_boss.png'), load('bat', '/assets/batman_tiny.png'), load('items', '/assets/items.png')];
   for (const cid of new Set([...Object.keys(meta), ...Object.keys(CHARS)])) {
-    jobs.push(load('c_' + cid, `/assets/chars/${cid}.png`), load('p_' + cid, `/assets/portraits/${cid}.png`), load('n_' + cid, `/assets/chars16/${cid}.png`), load('np_' + cid, `/assets/chars16/${cid}_power.png`));
+    jobs.push(load('c_' + cid, `/assets/chars/${cid}.png`), load('p_' + cid, `/assets/portraits/${cid}.png`), load('n_' + cid, `/assets/chars16/${cid}.png`), load('np_' + cid, `/assets/chars16/${cid}_power.png`), load('nt_' + cid, `/assets/chars16/${cid}_talk.png`));
     if (meta[cid] && meta[cid].power) jobs.push(load('cp_' + cid, `/assets/chars/${cid}_power.png`));
   }
   await Promise.all(jobs);
@@ -570,7 +570,9 @@ function drawChar(e, t) {
       let col = 0;
       switch (e.anim) { case 1: col = 1 + (Math.floor(t / 150 + e.id) % 4); break; case 2: col = Math.floor(t / 260 + e.id) % 3 === 0 ? 0 : 5; break; case 3: col = 6; break; case 4: col = 7; break; default: col = 0; }
       if (cid === 'deadwife' && col === 0) col = 1 + (Math.floor(t / 220 + e.id) % 4);  // always floating
-      ctx.drawImage(n16, col * 16, (e.dir || 0) * 32, 16, 32, sx - 8 * SC, sy - 31 * SC, 16 * SC, 32 * SC);
+      const nt = img['nt_' + cid];
+      if ((fl & 512) && nt && !(e.dir || 0) && (col === 0 || col === 5) && Math.floor(t / 110 + e.id) % 3 !== 0) ctx.drawImage(nt, 0, 0, 16, 32, sx - 8 * SC, sy - 31 * SC, 16 * SC, 32 * SC);   // talking: mouth flaps
+      else ctx.drawImage(n16, col * 16, (e.dir || 0) * 32, 16, 32, sx - 8 * SC, sy - 31 * SC, 16 * SC, 32 * SC);
     }
   } else {
     let sheet = img['c_' + cid];
