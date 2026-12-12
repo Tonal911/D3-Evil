@@ -290,6 +290,7 @@ function startMg(id, open, saved, ext = {}) {
   mountMinigame(id, {
     saved, ext: { ritual: open.i || 0, ...ext },
     noBail: open.kind === 'notes' || open.kind === 'tb',
+    noIntro: open.kind === 'notes' || open.kind === 'tb' || open.kind === 'team',
     onProgress: (p, st) => { if (open.kind === 'task') mgCache[open.n] = st; const now = performance.now(); if (now - mgSendT > 400) { mgSendT = now; send({ t: 'mg', ev: 'progress' }); } },
     onDone: () => { if (open.kind !== 'tb' && open.kind !== 'team') send({ t: 'mg', ev: 'done' }); if (open.kind === 'task') delete mgCache[open.n]; mgKind = null; },
     onClose: () => { if (open.kind === 'team') ritualOpen = false; else send({ t: 'mg', ev: 'close' }); mgKind = null; },

@@ -82,12 +82,19 @@ input { font-family: 'VT323', monospace; font-size: 20px; background: #f4ecd8; c
 #mg { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 6; pointer-events: none; }
 #mg.open { display: flex; }
 #mg .mgpanel { pointer-events: auto; background: #fbf6ea; color: #1c1828; border: 5px solid #1c1828; box-shadow: 8px 8px 0 #f45f8c; width: 660px; }
-#mg .mghead { padding: 8px 10px 6px; border-bottom: 4px solid #1c1828; background: #f4ecd8; }
-#mg .mgclient { font-family: 'Press Start 2P'; font-size: 9px; color: #c2185b; } #mg .mgtitle { font-family: 'Press Start 2P'; font-size: 13px; margin: 4px 0; }
+#mg .mghead { padding: 8px 10px 6px; background: #f4ecd8; display: flex; gap: 12px; align-items: center; }
+#mg .mgwho { width: 84px; text-align: center; flex: 0 0 84px; } #mg .mgface { width: 48px; height: 66px; image-rendering: pixelated; display: block; margin: 0 auto 2px; }
+#mg .mginfo { flex: 1; min-width: 0; }
+#mg .mgclient { font-family: 'Press Start 2P'; font-size: 8px; line-height: 1.3; color: #c2185b; } #mg .mgtitle { font-family: 'Press Start 2P'; font-size: 13px; margin: 4px 0; }
 #mg .mgsay { font-size: 20px; min-height: 22px; font-style: italic; color: #4a3f5c; }
-#mg .mgbar { height: 8px; background: #d9cfba; border: 2px solid #1c1828; margin-top: 4px; } #mg .mgbar i { display: block; height: 100%; width: 0; background: #7cf29b; transition: width .15s; }
+#mg .mgbar { height: 8px; background: #e2d8c2; border-radius: 4px; overflow: hidden; margin-top: 6px; } #mg .mgbar i { display: block; height: 100%; width: 0; background: #7cf29b; transition: width .15s; }
 #mg .mgroot { position: relative; width: 640px; height: 400px; margin: 10px auto; overflow: hidden; background: #1c1828; user-select: none; }
-#mg .mgfoot { font-family: 'Press Start 2P'; font-size: 8px; text-align: center; padding: 0 0 8px; color: #6a6478; }
+#mg .mgfoot { font-family: 'Press Start 2P'; font-size: 8px; padding: 0 10px 8px; color: #6a6478; display: flex; align-items: center; gap: 12px; } #mg .mgfoot span { flex: 1; text-align: center; }
+#mg .mghelp { padding: 4px 9px; font-size: 12px; background: #9fe8e0; color: #1c1828; box-shadow: 2px 2px 0 #1c1828; border-width: 2px; }
+#mg { position: fixed; } #mg .mgpanel { position: relative; }
+#mg .mghow { position: absolute; left: 10px; bottom: 40px; width: 360px; background: #1c1828; color: #f4ecd8; padding: 10px 12px; font-size: 20px; box-shadow: 4px 4px 0 #f45f8c; z-index: 3; cursor: pointer; } #mg .mghow b { font-family: 'Press Start 2P'; font-size: 10px; color: #ffd84a; } #mg .mghow p { margin: 6px 0; } #mg .mghow small { color: #9a94b0; }
+.mgintro { position: absolute; inset: 0; background: rgba(28,24,40,.92); display: flex; align-items: center; justify-content: center; z-index: 2; }
+.mgintro-in { background: #fbf6ea; color: #1c1828; width: 460px; padding: 18px 20px; text-align: center; box-shadow: 6px 6px 0 #f45f8c; } .mgintro-t { font-family: 'Press Start 2P'; font-size: 13px; color: #c2185b; margin-bottom: 8px; } .mgintro-in p { font-size: 24px; line-height: 1.1; margin: 8px 0 14px; } .mgintro-in small { display: block; margin-top: 8px; color: #6a6478; }
 #mg.danger .mgpanel { box-shadow: 0 0 0 6px #ff4040, 0 0 60px #ff4040; animation: mgpulse .5s infinite alternate; }
 @keyframes mgpulse { to { box-shadow: 0 0 0 10px #ff4040, 0 0 90px #ff4040; } }
 #mg.shake .mgpanel { animation: mgshake .25s; } @keyframes mgshake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
